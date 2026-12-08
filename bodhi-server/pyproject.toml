@@ -61,7 +61,6 @@ dependencies = [
     "libcomps>=0.1.20",
     "packaging>=21.3",
     "prometheus-client>=0.13.1",
-    "psycopg2>=2.8.6",
     "py3dns>=3.2.1",
     "pyLibravatar>=1.6",
     "pymediawiki>=0.7",
@@ -69,7 +68,8 @@ dependencies = [
     "pyramid-mako>=1.1",
     "python-bugzilla>=3.2.0",
     "requests>=2.25.1",
-    "SQLAlchemy>=1.4",
+    "SQLAlchemy>=2.0",
+    "sqlalchemy[postgresql]",
     "waitress>=3.0.1",
     "zstandard>=0.21",
 ]
