@@ -1,14 +1,24 @@
-[tool.poetry]
+[build-system]
+requires = ["poetry-core>=2.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[project]
 name = "bodhi-server"
 version = "26.11.0"
 description = "Bodhi server"
-readme = "README.rst"
-authors = ["Fedora Infrastructure Team"]
-maintainers = ["Fedora Infrastructure Team <infrastructure@lists.fedoraproject.org>"]
-repository = "https://github.com/fedora-infra/bodhi"
-homepage = "https://bodhi.fedoraproject.rog"
-keywords = ["web", "fedora", "pyramid"]
 license = "GPL-2.0-or-later"
+license-files = [
+    "COPYING",
+]
+readme = "README.rst"
+requires-python = ">=3.10"
+authors = [
+    { name = "Fedora Infrastructure Team", email = "infrastructure@lists.fedoraproject.org"},
+]
+maintainers = [
+    { name = "Fedora Infrastructure Team", email = "infrastructure@lists.fedoraproject.org"},
+]
+keywords = ["web", "fedora", "pyramid"]
 # Possible options are at https://pypi.python.org/pypi?%3Aaction=list_classifiers
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -28,6 +38,58 @@ classifiers = [
     "Topic :: Internet :: WWW/HTTP",
     "Topic :: Internet :: WWW/HTTP :: WSGI :: Application",
 ]
+dependencies = [
+    "alembic>=1.5.5",
+    "arrow>=0.17.0",
+    "authlib>=0.15.4",
+    "backoff>=1.10.0",
+    "beautifulsoup4>=4.12.0",
+    "bleach>=3.2.3",
+    "celery>=5.2.1",
+    "click>=7.1.2",
+    "colander>=1.8.3",
+    "cornice>=5.0.3",
+    "dogpile.cache>=1.1.2",
+    "pyasn1-modules>=0.2.8",
+    "fedora-messaging>=3.0.0",
+    "feedgen>=0.9.0",
+    "Jinja2>=2.11.3",
+    "Markdown>=3.3.6",
+    "pymdown-extensions>=10.0",
+    "munch>=2.5.0",
+    "koji>=1.27.1",
+    "libcomps>=0.1.20",
+    "packaging>=21.3",
+    "prometheus-client>=0.13.1",
+    "psycopg2>=2.8.6",
+    "py3dns>=3.2.1",
+    "pyLibravatar>=1.6",
+    "pymediawiki>=0.7",
+    "pyramid==2.*",
+    "pyramid-mako>=1.1",
+    "python-bugzilla>=3.2.0",
+    "requests>=2.25.1",
+    "SQLAlchemy>=1.4",
+    "waitress>=3.0.1",
+    "zstandard>=0.21",
+]
+
+[project.urls]
+homepage = "https://bodhi.fedoraproject.org"
+repository = "https://github.com/fedora-infra/bodhi"
+
+[project.scripts]
+initialize_bodhi_db = "bodhi.server.scripts.initializedb:main"
+bodhi-push = "bodhi.server.push:push"
+bodhi-untag-branched = "bodhi.server.scripts.untag_branched:main"
+bodhi-sar = "bodhi.server.scripts.sar:get_user_data"
+bodhi-shell = "bodhi.server.scripts.bshell:get_bodhi_shell"
+bodhi-clean-old-composes = "bodhi.server.scripts.compat:clean_old_composes"
+bodhi-expire-overrides = "bodhi.server.scripts.compat:expire_overrides"
+bodhi-approve-testing = "bodhi.server.scripts.compat:approve_testing"
+bodhi-check-policies = "bodhi.server.scripts.compat:check_policies"
+
+[tool.poetry]
 packages = [
     { include = "bodhi" },
     { include = "tests", format = "sdist"}
@@ -82,40 +144,8 @@ webtest = ">=2.0.35"
 
 [tool.poetry.dependencies]
 python = ">=3.10, <4"
-alembic = ">=1.5.5"
-arrow = ">=0.17.0"
-authlib = ">=0.15.4"
-backoff = ">=1.10.0"
-beautifulsoup4 = "^4.12.0"
-bleach = ">=3.2.3"
 bodhi-messages = ">=8.1.1"
-celery = ">=5.2.1"
-click = ">=7.1.2"
-colander = ">=1.8.3"
-cornice = ">=5.0.3"
-"dogpile.cache" = ">=1.1.2"
-pyasn1-modules = ">=0.2.8" # Due to an unfortunate dash in its name, installs break if pyasn1 is installed first
-fedora-messaging = ">=3.0.0"
-feedgen= ">=0.9.0"
-Jinja2 = ">=2.11.3"
-Markdown = ">=3.3.6"
-pymdown-extensions = ">=10.0"
-munch = ">=2.5.0"
-koji = ">=1.27.1"
-libcomps ="^0.1.20"
-packaging = ">=21.3"
-prometheus-client = ">=0.13.1"
-psycopg2 = ">=2.8.6"
-py3dns = ">=3.2.1" # Should be required by pyLibravatar https://bugs.launchpad.net/pylibravatar/+bug/1661218
-pyLibravatar = ">=1.6"
-pymediawiki = "^0.7"
-pyramid = "~2.0"
-pyramid-mako = "^1.1"
-python-bugzilla = ">=3.2.0"
-requests = ">=2.25.1"
-SQLAlchemy = ">=1.4, <2.2"
-waitress = "^3.0.1"
-zstandard = ">=0.21,<0.26"
+
 
 [tool.pytest.ini_options]
 addopts = "--cov-config .coveragerc --cov=bodhi --cov-report term --cov-report xml --cov-report html"
@@ -123,18 +153,3 @@ testpaths = ["tests"]
 
 [tool.poetry.plugins."paste.app_factory"]
 main = "bodhi.server:main"
-
-[tool.poetry.scripts]
-initialize_bodhi_db = "bodhi.server.scripts.initializedb:main"
-bodhi-push = "bodhi.server.push:push"
-bodhi-untag-branched = "bodhi.server.scripts.untag_branched:main"
-bodhi-sar = "bodhi.server.scripts.sar:get_user_data"
-bodhi-shell = "bodhi.server.scripts.bshell:get_bodhi_shell"
-bodhi-clean-old-composes = "bodhi.server.scripts.compat:clean_old_composes"
-bodhi-expire-overrides = "bodhi.server.scripts.compat:expire_overrides"
-bodhi-approve-testing = "bodhi.server.scripts.compat:approve_testing"
-bodhi-check-policies = "bodhi.server.scripts.compat:check_policies"
-
-[build-system]
-requires = ["poetry-core>=1.0.0"]
-build-backend = "poetry.core.masonry.api"

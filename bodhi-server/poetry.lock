@@ -182,7 +182,7 @@ version = "26.11.0"
 description = "JSON schema for messages sent by Bodhi"
 optional = false
 python-versions = ">=3.10, <4"
-groups = ["main", "dev"]
+groups = ["dev"]
 files = []
 develop = false
 
@@ -3409,4 +3409,4 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10, <4"
-content-hash = "09aff08913817f0fdcadee36f1080ac84c7707d08f1bbfafb8ae5f646adc80bc"
+content-hash = "a44a477242629dd0711c521fd0719c173c9ab8ea5d3fd0c8fdbf8a7bf913d359"
