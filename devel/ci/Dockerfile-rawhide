@@ -39,7 +39,6 @@ RUN dnf --best install -y \
     python3-markdown \
     python3-pymdown-extensions \
     python3-munch \
-    python3-psycopg2 \
     python3-prometheus_client \
     python3-pylibravatar \
     python3-pymediawiki \
@@ -52,6 +51,7 @@ RUN dnf --best install -y \
     python3-responses \
     python3-sphinx \
     python3-sqlalchemy \
+    python3-sqlalchemy+postgresql \
     python3-sqlalchemy_schemadisplay \
     python3-waitress \
     python3-webtest \

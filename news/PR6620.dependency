@@ -1,0 +1,1 @@
+bodhi-server will now depend on sqlalchemy[postgresql] extra instead of specific psycopg2. This means that either psycopg2 or psycopg3 will be pulled by sqlalchemy

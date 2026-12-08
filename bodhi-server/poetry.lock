@@ -2739,6 +2739,7 @@ files = [
 
 [package.dependencies]
 greenlet = {version = ">=1", markers = "platform_machine == \"aarch64\" or platform_machine == \"ppc64le\" or platform_machine == \"x86_64\" or platform_machine == \"amd64\" or platform_machine == \"AMD64\" or platform_machine == \"win32\" or platform_machine == \"WIN32\""}
+psycopg2 = {version = ">=2.7", optional = true, markers = "extra == \"postgresql\""}
 typing-extensions = ">=4.6.0"
 
 [package.extras]
@@ -3409,4 +3410,4 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10, <4"
-content-hash = "a44a477242629dd0711c521fd0719c173c9ab8ea5d3fd0c8fdbf8a7bf913d359"
+content-hash = "e89c03aeadbc7d5144b99b4c19c953df5c1fc72d0755f309db76a751e78202d1"
