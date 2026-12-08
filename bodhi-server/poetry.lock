@@ -182,7 +182,7 @@ version = "26.4.0"
 description = "JSON schema for messages sent by Bodhi"
 optional = false
 python-versions = ">=3.10, <4"
-groups = ["main", "dev"]
+groups = ["dev"]
 files = []
 develop = false
 
@@ -3409,4 +3409,8 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10, <4"
+<<<<<<< HEAD
 content-hash = "c3a531024caaede9a7d5cf4def3626f3d0d7f44aae9f4c9c4ad7ece77b37a49a"
+=======
+content-hash = "a44a477242629dd0711c521fd0719c173c9ab8ea5d3fd0c8fdbf8a7bf913d359"
+>>>>>>> 2e54416 (Use PEP 508 in bodhi-server and relax some requirements)
