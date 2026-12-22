@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bodhi security digest",
+  "description": "Digest of the security updates pushed to stable for a Bodhi release, meant to be consumed by security scanners.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "schema_url",
+    "release",
+    "generated_at",
+    "count",
+    "updates"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Version of the digest format. It is incremented on backward-incompatible changes."
+    },
+    "schema_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "URL of the schema describing this document, as served by the Bodhi version that generated it."
+    },
+    "release": {
+      "type": "string",
+      "description": "Name of the release the digest refers to, e.g. F43."
+    },
+    "generated_at": {
+      "$ref": "#/$defs/timestamp",
+      "description": "When the digest was generated."
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of items in updates."
+    },
+    "updates": {
+      "type": "array",
+      "description": "Security updates pushed to stable, most recently pushed first.",
+      "items": {
+        "$ref": "#/$defs/update"
+      }
+    }
+  },
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+      "description": "ISO 8601 date and time in UTC, e.g. 2026-12-20T08:00:00Z."
+    },
+    "nullable_timestamp": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "update": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "builds",
+        "severity",
+        "bugs",
+        "cves",
+        "date_submitted",
+        "date_stable"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Update alias, e.g. FEDORA-2026-abcdef1234."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the update."
+        },
+        "builds": {
+          "type": "array",
+          "description": "NVRs of the builds contained in the update.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "severity": {
+          "enum": [
+            "unspecified",
+            "low",
+            "medium",
+            "high",
+            "urgent"
+          ],
+          "description": "Severity of the update, as set in Bodhi."
+        },
+        "bugs": {
+          "type": "array",
+          "description": "Bugs related to the update.",
+          "items": {
+            "$ref": "#/$defs/bug"
+          }
+        },
+        "cves": {
+          "type": "array",
+          "description": "CVE identifiers found in the titles of the related bugs, without duplicates.",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^CVE-\\d{4}-\\d{4,}$"
+          }
+        },
+        "date_submitted": {
+          "$ref": "#/$defs/nullable_timestamp",
+          "description": "When the update was submitted."
+        },
+        "date_stable": {
+          "$ref": "#/$defs/nullable_timestamp",
+          "description": "When the update was pushed to stable."
+        }
+      }
+    },
+    "bug": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Bug number in the bug tracker."
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Title of the bug, if known."
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "URL of the bug in the bug tracker."
+        }
+      }
+    }
+  }
+}

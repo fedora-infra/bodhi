@@ -101,27 +101,6 @@ include = [
     { path = "*.rst", format = "sdist" },
     { path = "celeryconfig.py", format = "sdist" },
     { path = "COPYING", format = "sdist"},
-    { path = "bodhi/server/locale/.placeholder", format = "sdist" },
-    { path = "bodhi/*.ico", format = "sdist" },
-    { path = "bodhi/*.png", format = "sdist" },
-    { path = "bodhi/*.css", format = "sdist" },
-    { path = "bodhi/*.gif", format = "sdist" },
-    { path = "bodhi/*.jpg", format = "sdist" },
-    { path = "bodhi/*.pt", format = "sdist" },
-    { path = "bodhi/*.txt", format = "sdist" },
-    { path = "bodhi/*.mak", format = "sdist" },
-    { path = "bodhi/*.mako", format = "sdist" },
-    { path = "bodhi/*.js", format = "sdist" },
-    { path = "bodhi/*.html", format = "sdist" },
-    { path = "bodhi/*.xml", format = "sdist" },
-    { path = "bodhi/*.ttf", format = "sdist" },
-    { path = "bodhi/*.woff", format = "sdist" },
-    { path = "bodhi/*.woff2", format = "sdist" },
-    { path = "bodhi/*.eot", format = "sdist" },
-    { path = "bodhi/*.otf", format = "sdist" },
-    { path = "bodhi/*.svg", format = "sdist" },
-    { path = "bodhi/*.tpl", format = "sdist" },
-    { path = "bodhi/*.rst", format = "sdist" },
     { path ="apache/*", format = "sdist" },
     { path = "docs", format = "sdist" },
         ]
@@ -139,6 +118,7 @@ pytest = ">=6.2.2"
 pytest-cov = ">=2.11.1"
 pytest-mock = ">=3.5.1"
 diff-cover = ">=4.2.1"
+jsonschema = ">=4.0.0"
 responses = ">=0.10.15"
 webtest = ">=2.0.35"
 

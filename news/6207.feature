@@ -1,0 +1,1 @@
+bodhi-server: added a `make_security_digests` celery beat task to generate security digests for active releases. Two new config parameters are `security_digest_dir` to set an absolute path where the digests will be generated and `security_digest_excluded_rels` to exclude releases.
