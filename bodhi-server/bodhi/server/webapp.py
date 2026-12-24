@@ -26,6 +26,7 @@ __init__ until we make a major Bodhi release. See https://github.com/fedora-infr
 """
 
 from bodhi import server
+from bodhi.server import bugs
 from pyramid.events import NewRequest, subscriber
 
 
@@ -40,9 +41,11 @@ def _complete_database_session(request):
     Args:
         request (pyramid.request.Request): The current web request.
     """
-    _rollback_or_commit(request)
-    server.Session().close()
-    server.Session.remove()
+    try:
+        _rollback_or_commit(request)
+    finally:
+        server.Session().close()
+        server.Session.remove()
 
 
 @subscriber(NewRequest)
@@ -72,7 +75,7 @@ def _prepare_request(event):
 
 def _rollback_or_commit(request):
     """
-    Commit the transaction if there are no exceptions, otherwise rollback.
+    Commit the transaction and send pending Bugzilla comments, or roll back on error.
 
     Args:
         request (pyramid.request.Request): The current web request.
@@ -81,3 +84,5 @@ def _rollback_or_commit(request):
         server.Session().rollback()
     else:
         server.Session().commit()
+        for bug_id, comment in getattr(request, "unpush_bugzilla_comments", ()):
+            bugs.bugtracker.comment(bug_id, comment)
