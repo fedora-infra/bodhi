@@ -14,7 +14,7 @@ def set_session_data(session, state, key, value, app_name="dev"):
     if parse_version(authlib_version) < parse_version("1.0.0"):
         session[f"_{app_name}_authlib_{key}_"] = value
     else:
-        session[f"_state_{app_name}_{state}"] = {"data": {key: value}}
+        session[f"_state_{app_name}_{state}"] = {"data": {"flow": "authorize", key: value}}
 
 
 def get_session_data(session, state, key, app_name="dev"):
@@ -36,6 +36,7 @@ def fake_send(responses=None):
             "groups": ["testgroup1", "testgroup2"],
         },
         "openid-configuration": {
+            "issuer": "https://id.stg.fedoraproject.org/idp/openidc",
             "userinfo_endpoint": "https://id.stg.fedoraproject.org/openidc/UserInfo",
             "token_endpoint": "https://id.stg.fedoraproject.org/openidc/Token",
             "authorization_endpoint": "https://id.stg.fedoraproject.org/openidc/Authorization",
