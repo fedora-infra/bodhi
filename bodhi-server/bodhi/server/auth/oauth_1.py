@@ -28,6 +28,7 @@ class PyramidAppMixinAuthlib1(PyramidAppMixin):
         """Save the authorization data in the session."""
         state = kwargs.pop("state", None)
         if state:
+            kwargs["flow"] = "authorize"
             self.framework.set_state_data(request.session, state, kwargs)
         else:
             raise RuntimeError("Missing state value")

@@ -17,6 +17,7 @@ from .. import base
 from ..utils import mock_send_value
 
 SERVER_METADATA = {
+    "issuer": "https://id.stg.fedoraproject.org/idp/openidc",
     "token_endpoint": "https://i.b/Token",
 }
 INTROSPECTION_RESULT = {

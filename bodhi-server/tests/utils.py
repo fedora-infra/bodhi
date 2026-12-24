@@ -21,6 +21,7 @@ def mock_send_value(body, status_code=200):
     """
     resp = mock.MagicMock(spec=requests.Response)
     resp.cookies = []
+    resp.headers = {"Content-Type": "application/json"}
     if isinstance(body, dict):
         resp.json = lambda: body
     else:
