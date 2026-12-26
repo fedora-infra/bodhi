@@ -61,6 +61,10 @@
           <td class="col-6">Total updates</td>
           <td class="col-6">${count}</td>
         </tr>
+        <tr class="d-flex">
+          <td class="col-6">Security Digest</td>
+          <td class="col-6">${self.fragments.security_digest_download(release['name'])}</td>
+        </tr>
       </table>
 
       <table class="table">
