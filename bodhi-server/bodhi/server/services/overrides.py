@@ -21,9 +21,9 @@ import math
 from datetime import UTC, datetime
 
 import bodhi.server.schemas
-import bodhi.server.services.errors
-from bodhi.server import log, security
+from bodhi.server import log
 from bodhi.server.models import Build, BuildrootOverride, Package, Release, User
+from bodhi.server.validation import colander_body_validator, colander_querystring_validator
 from bodhi.server.validators import (
     validate_expiration_date,
     validate_override_builds,
@@ -32,51 +32,30 @@ from bodhi.server.validators import (
     validate_releases,
     validate_username,
 )
-from cornice import Service
-from cornice.validators import colander_body_validator, colander_querystring_validator
 from pyramid.exceptions import HTTPNotFound
+from pyramid.view import view_config
 from sqlalchemy import LABEL_STYLE_TABLENAME_PLUS_COL, distinct, func
 from sqlalchemy.sql import or_
 
-override = Service(
-    name="override",
-    path="/overrides/{nvr}",
-    description="Buildroot Overrides",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
 
-overrides = Service(
-    name="overrides",
-    path="/overrides/",
-    description="Buildroot Overrides",
-    factory=security.PackagerACLFactory,
-    # Note, this 'rw' is not a typo.  the @comments service has
-    # a ``post`` section at the bottom.
-    cors_origins=bodhi.server.security.cors_origins_rw,
-)
-
-overrides_rss = Service(
-    name="overrides_rss",
-    path="/rss/overrides/",
-    description="Buildroot Overrides RSS Feed",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
-
-
-@override.get(
-    accept=("application/json", "text/json"),
+@view_config(
+    route_name="override",
+    request_method="GET",
+    accept="application/json",
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
 )
-@override.get(
-    accept=("application/javascript"),
+@view_config(route_name="override", request_method="GET", accept="text/json", renderer="json")
+@view_config(
+    route_name="override",
+    request_method="GET",
+    accept="application/javascript",
     renderer="jsonp",
-    error_handler=bodhi.server.services.errors.jsonp_handler,
 )
-@override.get(
-    accept=("text/html"),
+@view_config(
+    route_name="override",
+    request_method="GET",
+    accept="text/html",
     renderer="override.html",
-    error_handler=bodhi.server.services.errors.html_handler,
 )
 def get_override(request):
     """
@@ -113,39 +92,33 @@ validators = (
 )
 
 
-@overrides_rss.get(
+_list_overrides = dict(
+    request_method="GET",
     schema=bodhi.server.schemas.ListOverrideSchema(),
+    validators=validators,
+)
+
+
+@view_config(route_name="overrides_rss", renderer="rss", **_list_overrides)
+@view_config(
+    route_name="overrides",
+    accept="application/atom+xml",
     renderer="rss",
-    error_handler=bodhi.server.services.errors.html_handler,
-    validators=validators,
+    **_list_overrides,
 )
-@overrides.get(
-    schema=bodhi.server.schemas.ListOverrideSchema(),
-    renderer="rss",
-    accept=("application/atom+xml",),
-    error_handler=bodhi.server.services.errors.html_handler,
-    validators=validators,
-)
-@overrides.get(
-    schema=bodhi.server.schemas.ListOverrideSchema(),
-    accept=("application/json", "text/json"),
-    renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
-    validators=validators,
-)
-@overrides.get(
-    schema=bodhi.server.schemas.ListOverrideSchema(),
-    accept=("application/javascript"),
+@view_config(route_name="overrides", accept="application/json", renderer="json", **_list_overrides)
+@view_config(route_name="overrides", accept="text/json", renderer="json", **_list_overrides)
+@view_config(
+    route_name="overrides",
+    accept="application/javascript",
     renderer="jsonp",
-    error_handler=bodhi.server.services.errors.jsonp_handler,
-    validators=validators,
+    **_list_overrides,
 )
-@overrides.get(
-    schema=bodhi.server.schemas.ListOverrideSchema(),
-    accept=("text/html"),
+@view_config(
+    route_name="overrides",
+    accept="text/html",
     renderer="overrides.html",
-    error_handler=bodhi.server.services.errors.html_handler,
-    validators=validators,
+    **_list_overrides,
 )
 def query_overrides(request):
     """
@@ -245,12 +218,10 @@ def query_overrides(request):
     return return_values
 
 
-@overrides.post(
+_save_override = dict(
+    request_method="POST",
     schema=bodhi.server.schemas.SaveOverrideSchema(),
     permission="edit",
-    accept=("application/json", "text/json"),
-    renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
     validators=(
         colander_body_validator,
         validate_override_builds,
@@ -258,18 +229,15 @@ def query_overrides(request):
         validate_override_notes,
     ),
 )
-@overrides.post(
-    schema=bodhi.server.schemas.SaveOverrideSchema(),
-    permission="edit",
-    accept=("application/javascript"),
+
+
+@view_config(route_name="overrides", accept="application/json", renderer="json", **_save_override)
+@view_config(route_name="overrides", accept="text/json", renderer="json", **_save_override)
+@view_config(
+    route_name="overrides",
+    accept="application/javascript",
     renderer="jsonp",
-    error_handler=bodhi.server.services.errors.jsonp_handler,
-    validators=(
-        colander_body_validator,
-        validate_override_builds,
-        validate_expiration_date,
-        validate_override_notes,
-    ),
+    **_save_override,
 )
 def save_override(request):
     """

@@ -728,24 +728,6 @@ files = [
 ]
 
 [[package]]
-name = "cornice"
-version = "6.1.0"
-description = "Define Web Services in Pyramid."
-optional = false
-python-versions = "*"
-groups = ["main"]
-files = [
-    {file = "cornice-6.1.0-py3-none-any.whl", hash = "sha256:320b026998a30099bace43484664eb0a4db37eff0dfc6f7733cec183ec3174ad"},
-    {file = "cornice-6.1.0.tar.gz", hash = "sha256:bfd1b6c2a991a7ccb1b2082b6de9e3b8f198b6a2b4a07ab0800e05df05a45361"},
-]
-
-[package.dependencies]
-pyramid = ">=1.7,<3"
-
-[package.extras]
-dev = ["WebTest (<4)", "colander (<3)", "marshmallow (<4)", "pytest (<9)", "pytest-cache (<2)", "pytest-cov (<5)", "ruff"]
-
-[[package]]
 name = "coverage"
 version = "7.16.2"
 description = "Code coverage measurement for Python"
@@ -3410,4 +3392,4 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10, <4"
-content-hash = "e89c03aeadbc7d5144b99b4c19c953df5c1fc72d0755f309db76a751e78202d1"
+content-hash = "7ee49a1919616f14d5e76dc59f88b2d3711ee75409833282f2dc42556d995572"

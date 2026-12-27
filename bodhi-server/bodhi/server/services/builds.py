@@ -20,31 +20,16 @@
 import math
 
 import bodhi.server.schemas
-import bodhi.server.security
-import bodhi.server.services.errors
 from bodhi.server.models import Build, Package, Release, Update
+from bodhi.server.validation import colander_querystring_validator
 from bodhi.server.validators import validate_packages, validate_releases, validate_updates
-from cornice import Service
-from cornice.validators import colander_querystring_validator
 from pyramid.exceptions import HTTPNotFound
+from pyramid.view import view_config
 from sqlalchemy import LABEL_STYLE_TABLENAME_PLUS_COL, distinct, func
 from sqlalchemy.sql import or_
 
-build = Service(
-    name="build",
-    path="/builds/{nvr}",
-    description="Koji builds",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
-builds = Service(
-    name="builds",
-    path="/builds/",
-    description="Koji builds",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
 
-
-@build.get(renderer="json", error_handler=bodhi.server.services.errors.json_handler)
+@view_config(route_name="build", request_method="GET", renderer="json")
 def get_build(request):
     """
     Retrieve a Build by name-version-release, specified via an "nvr" query string parameter.
@@ -64,10 +49,11 @@ def get_build(request):
     return build
 
 
-@builds.get(
+@view_config(
+    route_name="builds",
+    request_method="GET",
     schema=bodhi.server.schemas.ListBuildSchema(),
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
     validators=(
         colander_querystring_validator,
         validate_releases,

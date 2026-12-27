@@ -17,19 +17,13 @@
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 """Defines service endpoints pertaining to Composes."""
 
-from bodhi.server import models, security
-from bodhi.server.services import errors
-from cornice.resource import resource, view
+from bodhi.server import models
 from pyramid import httpexceptions
 from pyramid.authorization import Allow, Everyone
+from pyramid.view import view_config
 from sqlalchemy.orm import exc
 
 
-@resource(
-    collection_path="/composes/",
-    path="/composes/{release_name}/{request}",
-    description="Compose service",
-)
 class Composes:
     """
     Defines resources for interacting with Compose objects.
@@ -57,19 +51,26 @@ class Composes:
         """
         return [(Allow, Everyone, "view_composes")]
 
-    @view(
-        accept=("application/json", "text/json"),
+    @view_config(
+        route_name="collection_composes",
+        request_method="GET",
+        accept="application/json",
         renderer="json",
-        cors_origins=security.cors_origins_ro,
-        error_handler=errors.json_handler,
         permission="view_composes",
     )
-    @view(
-        accept=("text/html",),
-        renderer="composes.html",
-        cors_origins=security.cors_origins_ro,
+    @view_config(
+        route_name="collection_composes",
+        request_method="GET",
+        accept="text/json",
+        renderer="json",
         permission="view_composes",
-        error_handler=errors.html_handler,
+    )
+    @view_config(
+        route_name="collection_composes",
+        request_method="GET",
+        accept="text/html",
+        renderer="composes.html",
+        permission="view_composes",
     )
     def collection_get(self):
         """
@@ -82,19 +83,26 @@ class Composes:
         """
         return {"composes": sorted(models.Compose.query.all())}
 
-    @view(
-        accept=("application/json", "text/json"),
+    @view_config(
+        route_name="composes",
+        request_method="GET",
+        accept="application/json",
         renderer="json",
-        cors_origins=security.cors_origins_ro,
-        error_handler=errors.json_handler,
         permission="view_composes",
     )
-    @view(
-        accept=("text/html",),
-        renderer="compose.html",
-        cors_origins=security.cors_origins_ro,
+    @view_config(
+        route_name="composes",
+        request_method="GET",
+        accept="text/json",
+        renderer="json",
         permission="view_composes",
-        error_handler=errors.html_handler,
+    )
+    @view_config(
+        route_name="composes",
+        request_method="GET",
+        accept="text/html",
+        renderer="compose.html",
+        permission="view_composes",
     )
     def get(self):
         """

@@ -19,7 +19,7 @@
 
 import typing
 
-from cornice.errors import Errors
+from bodhi.server.validation import Errors
 from munch import munchify
 from pyramid.authentication import AuthTktCookieHelper
 from pyramid.authorization import (
@@ -31,7 +31,6 @@ from pyramid.authorization import (
     Everyone,
 )
 from pyramid.request import RequestLocalCache
-from pyramid.threadlocal import get_current_registry
 
 if typing.TYPE_CHECKING:  # pragma: no cover
     import pyramid.request.Request
@@ -177,100 +176,12 @@ class QAACLFactory(ACLFactory):
         return [(Allow, "group:" + group, ALL_PERMISSIONS) for group in groups] + [DENY_ALL]
 
 
-class CorsOrigins:
-    """
-    Proxy-list class to load CORS config after scan-time.
-
-    This should appear to behave just like a list, but it loads values from the
-    pyramid configuration for its values.  AFAIK, we have to do things this way
-    since Cornice expects its cors configuration to be present at import-time,
-    but the configuration isn't available until later, at Pyramid scan-time.
-    Luckily, Cornice doesn't iterate over that configuration until
-    request-time, so we can load this then.
-
-        >>> cors_origins_ro = CorsOrigins('cors_origins_ro')
-        >>> cors_origins_ro[0]
-        ['*']
-        >>> cors_origins_rw = CorsOrigins('cors_origins_rw')
-        >>> cors_origins_rw[0]
-        ['bodhi.fedoraproject.org']
-    """
-
-    def __init__(self, name: str):
-        """
-        Initialize the CorsOrigins object.
-
-        Args:
-            name: The name of the setting for the CORS config.
-        """
-        self.name = name
-        self.origins = None
-
-    def initialize(self):
-        """Initialize the self.origins list."""
-        if self.origins is None:
-            settings = get_current_registry().settings
-            self.origins = settings.get(self.name, "localhost").split(",")
-
-    def __len__(self) -> int:
-        """
-        Return the number of items in the CORS list.
-
-        Returns:
-            The number of items in the CORS list.
-        """
-        if self.origins is None:
-            self.initialize()
-        return len(self.origins)
-
-    def __getitem__(self, key: object) -> object:
-        """
-        Define the [] operator.
-
-        Args:
-            key: The key of the object being accessed.
-        Returns:
-            The value referenced by the key.
-        """
-        if self.origins is None:
-            self.initialize()
-        return self.origins[key]
-
-    def __iter__(self) -> typing.Iterator:
-        """
-        Iterate the CORS config.
-
-        Returns:
-            An iterator over the list of items.
-        """
-        if self.origins is None:
-            self.initialize()
-        return iter(self.origins)
-
-    def __contains__(self, item: object) -> bool:
-        """
-        Define the 'in' operator.
-
-        Args:
-            item: The item to look for in the list.
-        Returns:
-            True if item is in the CORS config, False if not.
-        """
-        if self.origins is None:
-            self.initialize()
-        return item in self.origins
-
-
-cors_origins_ro = CorsOrigins("cors_origins_ro")
-cors_origins_rw = CorsOrigins("cors_origins_rw")
-
-
 class ProtectedRequest:
     """
     A proxy to the request object.
 
     The point here is that you can set 'errors' on this request, but they
-    will be sent to /dev/null and hidden from cornice.  Otherwise, this
+    will be sent to /dev/null and hidden from the real request.  Otherwise, this
     object behaves just like a normal request object.
     """
 

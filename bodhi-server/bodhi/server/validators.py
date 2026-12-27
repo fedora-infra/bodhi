@@ -91,7 +91,7 @@ def postschema_validator(f):
     return validator
 
 
-# This one is a colander validator which is different from the cornice
+# This one is a colander validator which is different from the request
 # validators defined elsewhere.
 def validate_csrf_token(node, value):
     """

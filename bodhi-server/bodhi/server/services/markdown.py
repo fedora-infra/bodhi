@@ -17,28 +17,22 @@
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 """Define an API endpoint to process text through Bodhi's markdown system."""
 
-import bodhi.server.security
-import bodhi.server.services.errors
 import bodhi.server.util
-from cornice import Service
-
-markdown = Service(
-    name="markdowner",
-    path="/markdown",
-    description="Markdown service",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
+from pyramid.view import view_config
 
 
-@markdown.get(
-    accept=("application/json", "text/json"),
+@view_config(
+    route_name="markdowner",
+    request_method="GET",
+    accept="application/json",
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
 )
-@markdown.get(
-    accept=("application/javascript"),
+@view_config(route_name="markdowner", request_method="GET", accept="text/json", renderer="json")
+@view_config(
+    route_name="markdowner",
+    request_method="GET",
+    accept="application/javascript",
     renderer="jsonp",
-    error_handler=bodhi.server.services.errors.jsonp_handler,
 )
 def markdowner(request):
     """

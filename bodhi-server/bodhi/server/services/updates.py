@@ -21,10 +21,9 @@ import copy
 import math
 
 import bodhi.server.schemas
-import bodhi.server.services.errors
 import bodhi.server.util
 from bodhi.messages.schemas import update as update_schemas
-from bodhi.server import log, notifications, security
+from bodhi.server import log, notifications
 from bodhi.server.exceptions import BodhiException, LockedUpdateException
 from bodhi.server.models import (
     Bug,
@@ -37,6 +36,7 @@ from bodhi.server.models import (
     UpdateStatus,
 )
 from bodhi.server.tasks import handle_side_and_related_tags_task
+from bodhi.server.validation import colander_body_validator, colander_querystring_validator
 from bodhi.server.validators import (
     validate_acls,
     validate_bugs,
@@ -55,94 +55,20 @@ from bodhi.server.validators import (
     validate_update_id,
     validate_username,
 )
-from cornice import Service
-from cornice.validators import colander_body_validator, colander_querystring_validator
+from pyramid.view import view_config
 from requests import RequestException
 from requests import Timeout as RequestsTimeout
 from sqlalchemy import LABEL_STYLE_TABLENAME_PLUS_COL, distinct, func
 from sqlalchemy.sql import or_
 
-update = Service(
-    name="update",
-    path="/updates/{id}",
+_get_update = dict(
+    request_method="GET",
     validators=(validate_update_id,),
-    description="Update submission service",
-    factory=security.PackagerACLFactory,
-    cors_origins=bodhi.server.security.cors_origins_ro,
 )
-
-update_edit = Service(
-    name="update_edit",
-    path="/updates/{id}/edit",
-    validators=(validate_update_id,),
-    description="Update submission service",
-    factory=security.PackagerACLFactory,
-    cors_origins=bodhi.server.security.cors_origins_rw,
-)
-
-updates = Service(
-    name="updates",
-    path="/updates/",
-    factory=security.PackagerACLFactory,
-    description="Update submission service",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
-
-updates_rss = Service(
-    name="updates_rss",
-    path="/rss/updates/",
-    factory=security.PackagerACLFactory,
-    description="Update submission service RSS feed",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
-
-update_request = Service(
-    name="update_request",
-    path="/updates/{id}/request",
-    description="Update request service",
-    factory=security.PackagerACLFactory,
-    cors_origins=bodhi.server.security.cors_origins_rw,
-)
-
-update_waive_test_results = Service(
-    name="update_waive_test_results",
-    path="/updates/{id}/waive-test-results",
-    description="Waive test results that block transitioning the update to next state",
-    factory=security.QAACLFactory,
-    cors_origins=bodhi.server.security.cors_origins_rw,
-)
-
-update_get_test_results = Service(
-    name="update_get_test_results",
-    path="/updates/{id}/get-test-results",
-    description="Get test results for a specified update",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
-
-update_trigger_tests = Service(
-    name="update_trigger_tests",
-    path="/updates/{id}/trigger-tests",
-    description="Trigger tests for a specific update",
-    factory=security.QAACLFactory,
-    cors_origins=bodhi.server.security.cors_origins_rw,
-)
-
-
-@update.get(
-    accept=("application/json", "text/json"),
-    renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
-)
-@update.get(
-    accept=("application/javascript"),
-    renderer="jsonp",
-    error_handler=bodhi.server.services.errors.jsonp_handler,
-)
-@update.get(
-    accept="text/html",
-    renderer="update.html",
-    error_handler=bodhi.server.services.errors.html_handler,
-)
+@view_config(route_name="update", accept="application/json", renderer="json", **_get_update)
+@view_config(route_name="update", accept="text/json", renderer="json", **_get_update)
+@view_config(route_name="update", accept="application/javascript", renderer="jsonp", **_get_update)
+@view_config(route_name="update", accept="text/html", renderer="update.html", **_get_update)
 def get_update(request):
     """
     Return a single update from an id or alias.
@@ -166,12 +92,13 @@ def get_update(request):
     return dict(update=request.validated["update"], can_edit=can_edit, ci_allowed=ci_allowed)
 
 
-@update_edit.get(
+@view_config(
+    route_name="update_edit",
+    request_method="GET",
     accept="text/html",
     renderer="new_update.html",
-    error_handler=bodhi.server.services.errors.html_handler,
     permission="edit",
-    validators=(validate_acls,),
+    validators=(validate_update_id, validate_acls),
 )
 def get_update_for_editing(request):
     """
@@ -200,7 +127,9 @@ def get_update_for_editing(request):
     )
 
 
-@update_request.post(
+@view_config(
+    route_name="update_request",
+    request_method="POST",
     schema=bodhi.server.schemas.UpdateRequestSchema(),
     validators=(
         colander_body_validator,
@@ -212,7 +141,6 @@ def get_update_for_editing(request):
     ),
     permission="edit",
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
 )
 def set_request(request):
     """
@@ -258,40 +186,22 @@ validators = (
 )
 
 
-@updates_rss.get(
+_list_updates = dict(
+    request_method="GET",
     schema=bodhi.server.schemas.ListUpdateSchema(),
-    renderer="rss",
-    error_handler=bodhi.server.services.errors.html_handler,
     validators=validators,
 )
-@updates.get(
-    schema=bodhi.server.schemas.ListUpdateSchema(),
-    renderer="rss",
-    accept=("application/atom+xml",),
-    error_handler=bodhi.server.services.errors.html_handler,
-    validators=validators,
-)
-@updates.get(
-    schema=bodhi.server.schemas.ListUpdateSchema(),
-    accept=("application/json", "text/json"),
-    renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
-    validators=validators,
-)
-@updates.get(
-    schema=bodhi.server.schemas.ListUpdateSchema(),
-    accept=("application/javascript"),
+@view_config(route_name="updates_rss", renderer="rss", **_list_updates)
+@view_config(route_name="updates", accept="application/atom+xml", renderer="rss", **_list_updates)
+@view_config(route_name="updates", accept="application/json", renderer="json", **_list_updates)
+@view_config(route_name="updates", accept="text/json", renderer="json", **_list_updates)
+@view_config(
+    route_name="updates",
+    accept="application/javascript",
     renderer="jsonp",
-    error_handler=bodhi.server.services.errors.jsonp_handler,
-    validators=validators,
+    **_list_updates,
 )
-@updates.get(
-    schema=bodhi.server.schemas.ListUpdateSchema(),
-    accept=("text/html"),
-    renderer="updates.html",
-    error_handler=bodhi.server.services.errors.html_handler,
-    validators=validators,
-)
+@view_config(route_name="updates", accept="text/html", renderer="updates.html", **_list_updates)
 def query_updates(request):
     """
     Search updates by given criteria.
@@ -489,11 +399,12 @@ def query_updates(request):
     return return_values
 
 
-@updates.post(
+@view_config(
+    route_name="updates",
+    request_method="POST",
     schema=bodhi.server.schemas.SaveUpdateSchema(),
     permission="create",
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
     validators=(
         colander_body_validator,
         validate_from_tag,
@@ -702,12 +613,13 @@ def new_update(request):
     return result
 
 
-@update_waive_test_results.post(
+@view_config(
+    route_name="update_waive_test_results",
+    request_method="POST",
     schema=bodhi.server.schemas.WaiveTestResultsSchema(),
     validators=(colander_body_validator, validate_update_id, validate_qa_acls),
     permission="edit",
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
 )
 def waive_test_results(request):
     """
@@ -737,11 +649,12 @@ def waive_test_results(request):
     return dict(update=update)
 
 
-@update_get_test_results.get(
+@view_config(
+    route_name="update_get_test_results",
+    request_method="GET",
     schema=bodhi.server.schemas.GetTestResultsSchema(),
-    validators=(validate_update_id),
+    validators=(validate_update_id,),
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
 )
 def get_test_results(request):
     """
@@ -777,12 +690,13 @@ def get_test_results(request):
     return dict(decisions=decisions)
 
 
-@update_trigger_tests.post(
+@view_config(
+    route_name="update_trigger_tests",
+    request_method="POST",
     schema=bodhi.server.schemas.TriggerTestsSchema(),
     validators=(colander_body_validator, validate_update_id, validate_qa_acls),
     permission="edit",
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
 )
 def trigger_tests(request):
     """

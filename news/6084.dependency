@@ -1,0 +1,1 @@
+Bodhi no longer depends on Cornice, which is unmaintained. The API is now served by standard Pyramid views. API error messages about failed permission checks no longer end the view name with ``__GET`` or ``__POST``, and comma separated lists of several origins in ``cors_origins_ro`` and ``cors_origins_rw`` now work

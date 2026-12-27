@@ -48,7 +48,6 @@ dependencies = [
     "celery>=5.2.1",
     "click>=7.1.2",
     "colander>=1.8.3",
-    "cornice>=5.0.3",
     "dogpile.cache>=1.1.2",
     "pyasn1-modules>=0.2.8",
     "fedora-messaging>=3.0.0",

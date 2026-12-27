@@ -46,8 +46,7 @@ class TestRSS(BasePyTestCase):
     def test_invalid_caracters(self):
         request = DummyRequest()
         # Declare the routes on the testing config, otherwise req.route_url() won't work.
-        self.config.include("cornice")
-        self.config.scan("bodhi.server.services")
+        self.config.include("bodhi.server.services")
         comment = self.db.query(models.Comment).first()
         comment.text = "\x1b"
         try:

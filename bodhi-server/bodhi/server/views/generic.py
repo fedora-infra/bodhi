@@ -22,10 +22,10 @@
 import datetime
 
 import bodhi.server.util
-import cornice.errors
 import sqlalchemy as sa
 from bodhi.server import METADATA, cache_region, log, models
 from bodhi.server.config import config
+from bodhi.server.validation import Errors
 from koji import GenericError
 from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, generate_latest
 from pyramid.exceptions import HTTPBadRequest, HTTPForbidden
@@ -556,10 +556,10 @@ def exception_html_view(exc, request):
     """
     Return a html error response upon generic errors (404s, 403s, 500s, etc..).
 
-    This is here to catch everything that isn't caught by our cornice error
-    handlers.  When we do catch something, we transform it into a cornice
-    Errors object and pass it to our nice cornice error handler.  That way, all
-    the exception presentation and rendering we can keep in one place.
+    This is here to catch everything that isn't reported through request.errors.
+    When we do catch something, we transform it into an Errors object and pass it
+    to the same error handler.  That way, all the exception presentation and
+    rendering we can keep in one place.
 
     Args:
         exc (Exception): The unhandled exception.
@@ -577,7 +577,7 @@ def exception_html_view(exc, request):
         log.warning(str(exc))
 
     if not len(errors):
-        errors = cornice.errors.Errors(status=status)
+        errors = Errors(status=status)
         errors.add("body", description=str(exc))
         request.errors = errors
 
@@ -590,10 +590,10 @@ def exception_json_view(exc, request):
     """
     Return a json error response upon generic errors (404s, 403s, 500s, etc..).
 
-    This is here to catch everything that isn't caught by our cornice error
-    handlers.  When we do catch something, we transform it into a cornice
-    Errors object and pass it to our nice cornice error handler.  That way, all
-    the exception presentation and rendering we can keep in one place.
+    This is here to catch everything that isn't reported through request.errors.
+    When we do catch something, we transform it into an Errors object and pass it
+    to the same error handler.  That way, all the exception presentation and
+    rendering we can keep in one place.
 
     Args:
         exc (Exception): The unhandled exception.
@@ -611,7 +611,7 @@ def exception_json_view(exc, request):
         log.warning(str(exc))
 
     if not len(errors):
-        errors = cornice.errors.Errors(status=status)
+        errors = Errors(status=status)
         errors.add("body", description=str(exc), name=exc.__class__.__name__)
         request.errors = errors
 
