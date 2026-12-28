@@ -2987,6 +2987,82 @@ class TestUpdateMeetsTestingRequirements(BasePyTestCase):
         assert update.karma == 2
         assert update.meets_testing_requirements
 
+    def test_require_bugs_without_feedback(self):
+        """
+        If require_bugs is set, an update should not meet testing requirements
+        even with enough karma, if one of its bugs has not received positive
+        feedback. See https://github.com/fedora-infra/bodhi/issues/5955 .
+        """
+        config["test_gating.required"] = False
+        update = model.Update.query.first()
+        update.autokarma = False
+        update.stable_karma = 1
+        update.require_bugs = True
+        # Give the update plenty of karma, but not via bug feedback.
+        update.comment(self.db, "testing", karma=2, author="bowlofeggs")
+
+        assert update.karma == 3
+        assert not update.meets_testing_requirements
+
+    def test_require_bugs_with_feedback(self):
+        """
+        If require_bugs is set and every bug has positive feedback (and no
+        negative feedback), the update should meet testing requirements.
+        """
+        config["test_gating.required"] = False
+        update = model.Update.query.first()
+        update.autokarma = False
+        update.stable_karma = 1
+        update.require_bugs = True
+        update.comment(
+            self.db,
+            "fixed it",
+            karma=2,
+            author="bowlofeggs",
+            bug_feedback=[{"bug": update.bugs[0], "karma": 1}],
+        )
+
+        assert update.meets_testing_requirements
+
+    def test_require_testcases_without_feedback(self):
+        """
+        If require_testcases is set, an update should not meet testing
+        requirements even with enough karma, if one of its test cases has
+        not received positive feedback.
+        """
+        config["test_gating.required"] = False
+        update = model.Update.query.first()
+        update.autokarma = False
+        update.stable_karma = 1
+        update.require_testcases = True
+        update.comment(self.db, "testing", karma=2, author="bowlofeggs")
+
+        assert update.karma == 3
+        assert update.full_test_cases
+        assert not update.meets_testing_requirements
+
+    def test_require_testcases_with_feedback(self):
+        """
+        If require_testcases is set and every test case has positive feedback
+        (and no negative feedback), the update should meet testing
+        requirements.
+        """
+        config["test_gating.required"] = False
+        update = model.Update.query.first()
+        update.autokarma = False
+        update.stable_karma = 1
+        update.require_testcases = True
+        testcase = update.full_test_cases[0]
+        update.comment(
+            self.db,
+            "ran the testcase",
+            karma=2,
+            author="bowlofeggs",
+            testcase_feedback=[{"testcase": testcase, "karma": 1}],
+        )
+
+        assert update.meets_testing_requirements
+
     def test_other_interfaces(self):
         """
         Check the other related interfaces: meets_requirements_why

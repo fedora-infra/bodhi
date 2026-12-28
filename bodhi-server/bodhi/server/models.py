@@ -4177,8 +4177,9 @@ class Update(Base):
         Before updates-testing enablement the minimum wait will be 0, so unless the gating
         check fails, this will always return True.
 
-        FIXME: we should probably wire up the test case and bug feedback requirements
-        that are shown in the UI but not currently enforced.
+        If require_bugs or require_testcases is set on this update, all of its associated
+        bugs or test cases (respectively) must have positive feedback (and no negative
+        feedback) before this will return True.
 
         Returns:
             tuple: A tuple containing (result, reason) where result is a bool
@@ -4201,6 +4202,26 @@ class Update(Base):
                 return (False, "Required tests did not pass on this update.")
         else:
             basemsg = "Test gating is disabled,"
+
+        if self.require_bugs:
+            for bug in self.bugs:
+                bad, good = self.get_bug_karma(bug)
+                if bad or not good:
+                    return (
+                        False,
+                        basemsg + f" but bug {bug.bug_id} does not have the required "
+                        "positive feedback.",
+                    )
+
+        if self.require_testcases:
+            for testcase in self.full_test_cases:
+                bad, good = self.get_testcase_karma(testcase)
+                if bad or not good:
+                    return (
+                        False,
+                        basemsg + f" but test case {testcase.name} does not have the "
+                        "required positive feedback.",
+                    )
 
         if self.karma >= req_karma:
             return (True, basemsg + f" and the update has at least {req_karma} karma.")

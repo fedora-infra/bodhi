@@ -1,0 +1,1 @@
+Enforce the `require_bugs` and `require_testcases` update settings so that an update cannot be considered to meet its testing requirements unless every associated bug (or test case, respectively) has received positive feedback.
