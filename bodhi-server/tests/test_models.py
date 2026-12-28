@@ -5006,6 +5006,85 @@ class TestUpdate(ModelTest):
         new_update.obsolete_older_updates(self.db)
         assert new_update.notes == "b" * 101
 
+    def _create_module_updates(self, *nvrs_of_updates):
+        """Create one testing update of the module testmodule:master for each list of NVRs."""
+        user = self.db.query(model.User).first()
+        release = model.Release(
+            name="F18M",
+            long_name="Fedora 18 Modular",
+            id_prefix="FEDORA-MODULE",
+            version="18",
+            dist_tag="f18m",
+            stable_tag="f18-modular-updates",
+            testing_tag="f18-modular-updates-testing",
+            candidate_tag="f18-modular-updates-candidate",
+            pending_signing_tag="f18-modular-updates-testing-signing",
+            pending_testing_tag="f18-modular-updates-testing-pending",
+            pending_stable_tag="f18-modular-updates-pending",
+            override_tag="f18-modular-override",
+            state=ReleaseState.current,
+            branch="f18m",
+        )
+        package = model.ModulePackage(name="testmodule:master")
+        updates = []
+        for nvrs in nvrs_of_updates:
+            builds = [
+                model.ModuleBuild(nvr=nvr, release=release, signed=True, package=package)
+                for nvr in nvrs
+            ]
+            update = model.Update(
+                builds=builds,
+                user=user,
+                release=release,
+                status=UpdateStatus.testing,
+                type=UpdateType.enhancement,
+                notes="Useful details!",
+                stable_karma=3,
+                unstable_karma=-3,
+            )
+            self.db.add(update)
+            self.db.flush()
+            updates.append(update)
+        return updates
+
+    @pytest.mark.parametrize(
+        "old_nvr,new_nvr",
+        (
+            ("testmodule-master-20171.3a2830b3", "testmodule-master-20171.c2002bf8"),
+            ("testmodule-master-20171.c2002bf8", "testmodule-master-20171.3a2830b3"),
+        ),
+    )
+    def test_obsolete_older_updates_keeps_other_module_context(self, old_nvr, new_nvr):
+        """Builds which only differ in the context don't obsolete each other."""
+        old, new = self._create_module_updates([old_nvr], [new_nvr])
+
+        assert new.obsolete_older_updates(self.db) == []
+
+        assert old.status == UpdateStatus.testing
+
+    def test_obsolete_older_updates_keeps_newer_module_version(self):
+        """An older module version doesn't obsolete a newer one, whatever the context."""
+        newer, older = self._create_module_updates(
+            ["testmodule-master-20172.3a2830b3"], ["testmodule-master-20171.c2002bf8"]
+        )
+
+        assert older.obsolete_older_updates(self.db) == []
+
+        assert newer.status == UpdateStatus.testing
+
+    def test_obsolete_older_updates_of_multicontext_module(self):
+        """A newer module version obsoletes all the contexts of the older one, only once."""
+        old, new = self._create_module_updates(
+            ["testmodule-master-20171.3a2830b3", "testmodule-master-20171.c2002bf8"],
+            ["testmodule-master-20172.3a2830b3", "testmodule-master-20172.c2002bf8"],
+        )
+
+        caveats = new.obsolete_older_updates(self.db)
+
+        assert old.status == UpdateStatus.obsolete
+        assert len(caveats) == 1
+        assert new.notes == "Useful details!\n\n----\n\nUseful details!"
+
     def test_update__str__(self):
         """
         Test the __str__ representation of the Update.

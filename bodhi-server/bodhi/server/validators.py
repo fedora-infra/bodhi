@@ -37,6 +37,8 @@ from .models import (
     Comment,
     ContentType,
     Group,
+    ModuleBuild,
+    ModulePackage,
     Package,
     PackageManager,
     Release,
@@ -634,6 +636,8 @@ def validate_build_uniqueness(request, **kwargs):
     """
     Check for multiple builds from the same package and same release.
 
+    Module builds which only differ in their context are allowed.
+
     Args:
         request (pyramid.request.Request): The current request.
         kwargs (dict): The kwargs of the related service definition. Unused.
@@ -642,7 +646,7 @@ def validate_build_uniqueness(request, **kwargs):
     if not builds:  # validate_build_nvrs failed
         return
     seen_build = set()
-    seen_packages = set()
+    seen_packages = {}
     for build in builds:
         rel = cache_release(request, build)
         if not rel:
@@ -653,12 +657,15 @@ def validate_build_uniqueness(request, **kwargs):
         seen_build.add(build)
 
         pkg = Package.get_or_create(request.db, request.buildinfo[build])
-        if (pkg, rel) in seen_packages:
+        version = None
+        if isinstance(pkg, ModulePackage):
+            version = ModuleBuild.split_release(request.buildinfo[build]["nvr"][2])[0]
+        if (pkg, rel) in seen_packages and (version is None or seen_packages[pkg, rel] != version):
             request.errors.add(
                 "body", "builds", f"Multiple {pkg.name} builds specified in {rel.name}"
             )
             return
-        seen_packages.add((pkg, rel))
+        seen_packages[pkg, rel] = version
 
 
 @postschema_validator

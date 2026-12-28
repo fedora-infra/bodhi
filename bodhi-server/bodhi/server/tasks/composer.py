@@ -50,6 +50,7 @@ from bodhi.server.models import (
     Compose,
     ComposeState,
     ContentType,
+    ModuleBuild,
     Release,
     ReleaseState,
     Update,
@@ -1533,7 +1534,10 @@ class ModuleComposerThread(PungiComposerThread):
         # These are assigned to self to be testable
         self._module_defs = self._generate_module_list()
         # This is so as to not break existing Pungi configurations, but ideally they get updated.
-        self._module_list = ["{name}:{stream}:{version}".format(**mod) for mod in self._module_defs]
+        # Contexts share the same name:stream:version, so remove duplicates
+        self._module_list = list(
+            dict.fromkeys("{name}:{stream}:{version}".format(**mod) for mod in self._module_defs)
+        )
 
         with open(os.path.join(pungi_conf_dir, "module-variants.xml"), "w") as variantsfile:
             self._variants_file = template.render(
@@ -1578,23 +1582,20 @@ class ModuleComposerThread(PungiComposerThread):
 
     def _add_build_to_newest_builds(self, newest_builds, koji_build, override=False):
         """
-        Add Koji build to newest_builds dict if it's newer than the one there or override is set.
+        Add Koji build to newest_builds dict if it isn't older than those there or override is set.
 
         Args:
-            newest_builds (dict): Dict with name:stream as a key and moduledef as value
-                (see _generate_module_list).
+            newest_builds (dict): Dict with name:stream as a key, and as a value a dict of
+                moduledefs of the same version, keyed by context.
             koji_build (dict): Koji build to add obtained by koji.getBuild(...) method.
             override (bool): When False, the koji_build is added to newest_builds only
-                if it is newer than the one currently stored in newest_builds for given
-                name:stream. When True, koji_build is added to newest_build even it is
-                not newer than the one currently stored there.
+                if it is not older than the version currently stored in newest_builds for the
+                given name:stream. When True, koji_build is added even if it is older. In
+                both cases other contexts of the same version are kept.
         """
         # name:stream:version(.context) maps to Koji's name-version-release.
         ns = f"{koji_build['name']}:{koji_build['version']}"
-        version = koji_build["release"]
-        context = ""
-        if "." in version:
-            version, context = version.split(".", 1)
+        version, context = ModuleBuild.split_release(koji_build["release"])
 
         moduledef = {
             "name": koji_build["name"],
@@ -1603,19 +1604,22 @@ class ModuleComposerThread(PungiComposerThread):
             "context": context,
         }
 
-        if ns in newest_builds and not override:
-            curr_version = newest_builds[ns]["version"]
-            if int(curr_version) < int(version):
-                newest_builds[ns] = moduledef
-        else:
-            newest_builds[ns] = moduledef
+        contexts = newest_builds.setdefault(ns, {})
+        if contexts:
+            curr_version = int(next(iter(contexts.values()))["version"])
+            if int(version) < curr_version and not override:
+                return
+            if int(version) != curr_version:
+                contexts.clear()
+        contexts[context] = moduledef
 
     def _generate_module_list(self):
         """
         Generate a list of modules which should be used for pungi modular compose.
 
         Returns:
-            list: list of moduledef dicts with name, stream, version and context
+            list: list of moduledef dicts with name, stream, version and context, one for each
+                context of the newest version of each name:stream
         """
         # For modules, both name and version can contain dashes. This makes it
         # impossible to distinguish between name and version from "nvr". We
@@ -1636,18 +1640,20 @@ class ModuleComposerThread(PungiComposerThread):
             self._add_build_to_newest_builds(newest_builds, koji_build)
 
         # make sure that the modules we want to update get their correct versions
-        for update in self.compose.updates:
-            # We need to get the Koji builds also for the updates.
-            koji.multicall = True
-            for updt in self.compose.updates:
-                for build in updt.builds:
-                    koji.getBuild(build.nvr)
-            results = koji.multiCall()
-            for result, build in zip(results, update.builds):
-                self._raise_on_get_build_multicall_error(result, build)
-                koji_build = result[0]
-                self._add_build_to_newest_builds(newest_builds, koji_build, True)
+        updates_builds = [build for update in self.compose.updates for build in update.builds]
+        koji.multicall = True
+        for build in updates_builds:
+            koji.getBuild(build.nvr)
+        results = koji.multiCall()
+        koji_builds = []
+        for result, build in zip(results, updates_builds):
+            self._raise_on_get_build_multicall_error(result, build)
+            koji_builds.append(result[0])
+        # Add the oldest first, so the newest version being pushed wins
+        koji_builds.sort(key=lambda b: int(ModuleBuild.split_release(b["release"])[0]))
+        for koji_build in koji_builds:
+            self._add_build_to_newest_builds(newest_builds, koji_build, True)
 
         # The keys are just used for easy name-stream finding. The name and stream are already in
         # the module definitions.
-        return newest_builds.values()
+        return [moduledef for contexts in newest_builds.values() for moduledef in contexts.values()]
