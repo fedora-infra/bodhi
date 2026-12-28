@@ -1793,6 +1793,32 @@ testmodule:master:20172:2
             "status_comments": True,
         }
 
+    def test_generate_module_list_with_multiple_contexts(self):
+        """All contexts of the newest version of each module stream are listed."""
+
+        def builds(*nvrs):
+            return [mock.MagicMock(nvr=nvr) for nvr in nvrs]
+
+        t = ModuleComposerThread(self.semmock, {}, "puiterwijk", self.db_factory, self.tempdir)
+        t.compose = mock.MagicMock()
+        t.compose.release.builds = builds(
+            "testmodule-master-20171.old",
+            "testmodule-master-20172.aaaa",
+            "testmodule-master-20170.older",
+        )
+        t.compose.updates = [
+            mock.MagicMock(builds=builds("testmodule-master-20172.bbbb")),
+            mock.MagicMock(builds=builds("testmodule-master-20172.cccc")),
+        ]
+
+        moduledefs = t._generate_module_list()
+
+        assert sorted((m["version"], m["context"]) for m in moduledefs) == [
+            ("20172", "aaaa"),
+            ("20172", "bbbb"),
+            ("20172", "cccc"),
+        ]
+
     def test_compose_module_koji_multicall_result_empty_list(self):
         release = self.create_release("27M")
         package = Package(name="testmodule", type=ContentType.module)

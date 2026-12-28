@@ -630,6 +630,39 @@ class TestNewUpdate(BasePyTestCase):
         )
         assert "Multiple nodejs:6 builds specified" in res
 
+    def test_multiple_contexts_of_same_module_build(self, *args):
+        self.create_release("27M")
+        nvrs = ["nodejs-6-20170101.3a2830b3", "nodejs-6-20170101.c2002bf8"]
+
+        with fml_testing.mock_sends(api.Message):
+            res = self.app.post_json("/updates/", self.get_update(nvrs))
+
+        assert sorted(b["nvr"] for b in res.json["builds"]) == nvrs
+        assert self.db.query(ModulePackage).count() == 1
+
+    def test_multiple_versions_of_same_module_stream_with_contexts(self, *args):
+        self.create_release("27M")
+        nvrs = ["nodejs-6-20170101.3a2830b3", "nodejs-6-20170202.3a2830b3"]
+
+        res = self.app.post_json("/updates/", self.get_update(nvrs), status=400)
+
+        assert "Multiple nodejs:6 builds specified" in res
+
+    @mock.patch("bodhi.server.models.tag_update_builds_task")
+    def test_add_context_to_module_update(self, *args):
+        self.create_release("27M")
+        nvrs = ["nodejs-6-20170101.3a2830b3", "nodejs-6-20170101.c2002bf8"]
+        with fml_testing.mock_sends(api.Message):
+            res = self.app.post_json("/updates/", self.get_update(nvrs[0]))
+        data = self.get_update(nvrs)
+        data["edited"] = res.json["alias"]
+        data["csrf_token"] = self.get_csrf_token()
+
+        with fml_testing.mock_sends(api.Message):
+            res = self.app.post_json("/updates/", data)
+
+        assert sorted(b["nvr"] for b in res.json["builds"]) == nvrs
+
     def test_multiple_builds_of_different_module_stream(self, *args):
         self.create_release("27M")
 

@@ -1610,6 +1610,15 @@ class Build(Base):
         """
         return (self.nvr_name, self.nvr_version, self.nvr_release)
 
+    def get_comparable_n_v_r(self):
+        """
+        Return the (name, version, release) used to compare build versions.
+
+        Returns:
+            tuple: A 3-tuple representing the name, version and release from the build.
+        """
+        return self.get_n_v_r()
+
     def get_tags(self, koji=None):
         """
         Return a list of koji tags for this build.
@@ -1836,6 +1845,28 @@ class ModuleBuild(Build):
             str: The version of the ModuleBuild.
         """
         return self._get_kojiinfo()["release"]
+
+    @staticmethod
+    def split_release(release: str) -> tuple[str, str]:
+        """
+        Split the release of a module build into its version and context.
+
+        Args:
+            release: The release of the module build in Koji.
+        Returns:
+            The version and the context, which is empty if the release has none.
+        """
+        version, _, context = release.partition(".")
+        return version, context
+
+    def get_comparable_n_v_r(self):
+        """
+        Return the (name, stream, version) of this build, leaving out the unordered context.
+
+        Returns:
+            tuple: A 3-tuple representing the name, stream and version of the module build.
+        """
+        return (self.nvr_name, self.nvr_version, self.split_release(self.nvr_release)[0])
 
 
 class RpmBuild(Build):
@@ -3035,9 +3066,16 @@ class Update(Base):
                 )
                 .all()
             ):
+                if oldBuild.update.status == UpdateStatus.obsolete:
+                    continue
+
                 obsoletable = False
-                nvr = build.get_n_v_r()
-                if rpm.labelCompare(oldBuild.get_n_v_r(), nvr) < 0:
+                nvr = build.get_comparable_n_v_r()
+                old_nvr = oldBuild.get_comparable_n_v_r()
+                if isinstance(build, ModuleBuild) and old_nvr == nvr:
+                    continue
+
+                if rpm.labelCompare(old_nvr, nvr) < 0:
                     log.debug("%s is newer than %s", nvr, oldBuild.nvr)
                     obsoletable = True
 
