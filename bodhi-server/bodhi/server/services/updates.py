@@ -237,6 +237,10 @@ def set_request(request):
         return
 
     try:
+        if action is UpdateRequest.unpush:
+            # Read the current state under a row lock so concurrent unpushes can't both notify.
+            request.db.refresh(update, ["status", "request", "locked"], with_for_update=True)
+        previous_status = update.status
         update.set_request(request.db, action, request.identity.name)
     except BodhiException as e:
         log.info(f"Failed to set the request: {e}")
@@ -244,6 +248,13 @@ def set_request(request):
     except Exception as e:  # noqa: BLE001
         log.exception("Unhandled exception in set_request")
         request.errors.add("body", "request", str(e))
+    else:
+        if (
+            action is UpdateRequest.unpush
+            and previous_status is UpdateStatus.testing
+            and update.status is UpdateStatus.unpushed
+        ):
+            request.unpush_bugzilla_comments = update.unpush_bugzilla_comments()
 
     return dict(update=update)
 

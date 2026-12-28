@@ -35,6 +35,7 @@ from bodhi.server import buildsys, main
 from bodhi.server.config import config
 from bodhi.server.exceptions import BodhiException, LockedUpdateException
 from bodhi.server.models import (
+    Bug,
     Build,
     BuildrootOverride,
     Compose,
@@ -4239,7 +4240,8 @@ class TestUpdatesService(BasePyTestCase):
         assert resp.json["update"]["request"] is None
         assert resp.json["update"]["status"] == "testing"
 
-    def test_revoke_action_for_testing_request(self, *args):
+    @mock.patch("bodhi.server.models.bugs.bugtracker.comment")
+    def test_revoke_action_for_testing_request(self, comment):
         """
         Test revoke action for testing request on pending update
         and check status after revoking the request
@@ -4254,6 +4256,7 @@ class TestUpdatesService(BasePyTestCase):
         up = self.db.query(Update).filter_by(alias=resp.json["alias"]).one()
         up.status = UpdateStatus.pending
         up.request = UpdateRequest.testing
+        assert up.bugs
         # Let's clear any messages that might get sent
         self.db.info["messages"] = []
 
@@ -4265,6 +4268,7 @@ class TestUpdatesService(BasePyTestCase):
 
         assert resp.json["update"]["request"] is None
         assert resp.json["update"]["status"] == "unpushed"
+        comment.assert_not_called()
 
     def test_request_after_unpush(self, *args):
         """Test request of this update after unpushing"""
@@ -4291,6 +4295,127 @@ class TestUpdatesService(BasePyTestCase):
 
         assert resp.json["update"]["request"] is None
         assert resp.json["update"]["status"] == "unpushed"
+
+    @mock.patch("bodhi.server.models.bugs.bugtracker.comment")
+    def test_unpush_comments_on_linked_bugs(self, comment):
+        """A successful unpush posts one withdrawal comment per linked bug."""
+        args = self.get_update("bodhi-2.0.0-3.fc17")
+        args["bugs"] = "56789, 67890"
+        with fml_testing.mock_sends(
+            update_schemas.UpdateReadyForTestingV3, update_schemas.UpdateRequestTestingV1
+        ):
+            resp = self.app.post_json("/updates/", args)
+
+        update = self.db.query(Update).filter_by(alias=resp.json["alias"]).one()
+        linked_bug_ids = sorted(bug.bug_id for bug in update.bugs)
+        assert {56789, 67890}.issubset(linked_bug_ids)
+        update.status = UpdateStatus.testing
+        self.db.commit()
+
+        path = f"/updates/{update.alias}/request"
+        payload = {"request": "unpush", "csrf_token": self.get_csrf_token()}
+        with fml_testing.mock_sends(
+            update_schemas.UpdateCommentV1, update_schemas.UpdateRequestUnpushV1
+        ):
+            resp = self.app.post_json(path, payload)
+
+        assert resp.json["update"]["status"] == "unpushed"
+        assert sorted(call.args[0] for call in comment.call_args_list) == linked_bug_ids
+        for call in comment.call_args_list:
+            assert "has been unpushed" in call.args[1]
+            assert update.abs_url() in call.args[1]
+
+        with fml_testing.mock_sends(
+            update_schemas.UpdateCommentV1, update_schemas.UpdateRequestUnpushV1
+        ):
+            self.app.post_json(path, payload)
+        assert comment.call_count == len(linked_bug_ids)
+
+    @mock.patch("bodhi.server.models.bugs.bugtracker.comment")
+    def test_unpush_keeps_bugzilla_recipients_after_commit(self, comment):
+        """Use bugs linked at unpush time even if the links change after commit."""
+        update = Update.query.one()
+        update.status = UpdateStatus.testing
+        original_bug_id = update.bugs[0].bug_id
+        replacement = Bug(bug_id=67890)
+        self.db.add(replacement)
+        self.db.commit()
+
+        path = f"/updates/{update.alias}/request"
+        payload = {"request": "unpush", "csrf_token": self.get_csrf_token()}
+        commit = self.db.commit
+
+        def commit_then_change_links():
+            commit()
+            update.bugs = [replacement]
+
+        with (
+            mock.patch.object(self.db, "commit", side_effect=commit_then_change_links),
+            fml_testing.mock_sends(
+                update_schemas.UpdateCommentV1, update_schemas.UpdateRequestUnpushV1
+            ),
+        ):
+            resp = self.app.post_json(path, payload)
+
+        assert resp.json["update"]["status"] == "unpushed"
+        comment.assert_called_once_with(original_bug_id, mock.ANY)
+
+    @mock.patch("bodhi.server.models.bugs.bugtracker.comment")
+    def test_unpush_without_linked_bugs_skips_bugzilla(self, comment):
+        """Unpush succeeds without any Bugzilla calls when there are no linked bugs."""
+        update = Update.query.one()
+        update.status = UpdateStatus.testing
+        update.bugs.clear()
+        self.db.commit()
+
+        with fml_testing.mock_sends(
+            update_schemas.UpdateCommentV1, update_schemas.UpdateRequestUnpushV1
+        ):
+            resp = self.app.post_json(
+                f"/updates/{update.alias}/request",
+                {"request": "unpush", "csrf_token": self.get_csrf_token()},
+            )
+
+        assert resp.json["update"]["status"] == "unpushed"
+        comment.assert_not_called()
+
+    @mock.patch("bodhi.server.models.bugs.bugtracker.comment")
+    def test_unpush_skips_parent_security_bug(self, comment):
+        """Notify the linked tracker without posting on the parent security bug."""
+        update = Update.query.one()
+        update.status = UpdateStatus.testing
+        update.type = UpdateType.security
+        update.bugs[0].parent = True
+        update.bugs.append(Bug(bug_id=67890))
+        self.db.commit()
+
+        with fml_testing.mock_sends(
+            update_schemas.UpdateCommentV1, update_schemas.UpdateRequestUnpushV1
+        ):
+            resp = self.app.post_json(
+                f"/updates/{update.alias}/request",
+                {"request": "unpush", "csrf_token": self.get_csrf_token()},
+            )
+
+        assert resp.json["update"]["status"] == "unpushed"
+        comment.assert_called_once_with(67890, mock.ANY)
+
+    @pytest.mark.parametrize("status", [UpdateStatus.pending, UpdateStatus.stable])
+    @mock.patch("bodhi.server.models.bugs.bugtracker.comment")
+    def test_rejected_unpush_skips_bugzilla(self, comment, status):
+        """An update outside testing cannot trigger a withdrawal comment."""
+        update = Update.query.one()
+        update.status = status
+        self.db.commit()
+
+        self.app.post_json(
+            f"/updates/{update.alias}/request",
+            {"request": "unpush", "csrf_token": self.get_csrf_token()},
+            status=400,
+        )
+
+        assert update.status is status
+        comment.assert_not_called()
 
     def test_invalid_stable_request(self, *args):
         """
