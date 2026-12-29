@@ -48,9 +48,12 @@ Form.prototype.success = function(data) {
     // payload.  Here we display those caveats to users.
     var caveats = data.caveats || [];  // May be undefined...
     $.each(caveats, function(i, caveat) {
+        var failed = caveat.name === "failure";
         msg = self.messenger.post({
             message: caveat.description,
-            type: "info"
+            type: failed ? "error" : "info",
+            hideAfter: failed ? false : 10,
+            showCloseButton: failed,
         });
     });
     msg = self.messenger.post({

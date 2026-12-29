@@ -2608,6 +2608,38 @@ class Update(Base):
             # consumer.
             self.test_gating_status = TestGatingStatus.waiting
 
+    @staticmethod
+    def _queue_tasks(alias, bug_ids):
+        """
+        Queue the follow-up tasks of a saved update, without failing if that isn't possible.
+
+        Args:
+            alias (str): The alias of the update.
+            bug_ids (list): The IDs of the bugs to work on.
+        Returns:
+            list: A list of dictionaries that describe caveats.
+        """
+        log.info("Deferring working on bugs and fetching test cases to celery")
+        tasks = [("fetch the test cases", fetch_test_cases_task, (alias,))]
+        if not config.get("bodhi_email"):
+            log.warning("Not configured to handle bugs")
+        else:
+            tasks.insert(0, ("update the bugs", work_on_bugs_task, (alias, bug_ids)))
+
+        caveats = []
+        for action, task, args in tasks:
+            try:
+                task.delay(*args)
+            except Exception as e:  # noqa: BLE001
+                log.exception("Failed to queue the task to %s of %s", action, alias)
+                caveats.append(
+                    {
+                        "name": "failure",
+                        "description": f"{alias} was saved, but could not {action}: {e}",
+                    }
+                )
+        return caveats
+
     @classmethod
     def new(cls, request, data):
         """
@@ -2708,25 +2740,31 @@ class Update(Base):
         log.debug(f"Triggering db commit for new update {up.alias}.")
         db.commit()
 
-        log.info("Deferring working on bugs and fetching test cases to celery")
-        alias = up.alias
-        if not bool(config.get("bodhi_email")):
-            log.warning("Not configured to handle bugs")
-        else:
-            bug_ids = [bug.bug_id for bug in up.bugs]
-            work_on_bugs_task.delay(alias, bug_ids)
-
-        fetch_test_cases_task.delay(alias)
+        caveats.extend(cls._queue_tasks(up.alias, [bug.bug_id for bug in up.bugs]))
 
         # track whether to set gating status shortly...
         setgs = config.get("test_gating.required")
         # The request to testing for side-tag updates is set within the signed consumer
         if not data.get("from_tag"):
             log.debug(f"Setting request for new update {up.alias}.")
-            up.set_request(db, req, request.identity.name)
-            if req == UpdateRequest.testing:
-                # set_request will update gating status if necessary
-                setgs = False
+            alias = up.alias
+            try:
+                up.set_request(db, req, request.identity.name)
+                if req == UpdateRequest.testing:
+                    # set_request will update gating status if necessary
+                    setgs = False
+            except Exception as e:  # noqa: BLE001
+                # Don't report an error, the update is already committed
+                log.exception("Failed to set the request of %s", alias)
+                db.rollback()
+                db.info.pop("messages", None)
+                caveats.append(
+                    {
+                        "name": "failure",
+                        "description": f"{alias} was created, but could not be submitted to "
+                        f"{req}: {e}",
+                    }
+                )
 
         if setgs:
             log.debug(
@@ -2936,14 +2974,7 @@ class Update(Base):
         # Commit the changes in the db before calling celery tasks.
         db.commit()
 
-        log.info("Deferring working on bugs and fetching test cases to celery")
-        alias = up.alias
-        if not bool(config.get("bodhi_email")):
-            log.warning("Not configured to handle bugs")
-        else:
-            work_on_bugs_task.delay(alias, new_bugs)
-
-        fetch_test_cases_task.delay(alias)
+        caveats.extend(cls._queue_tasks(up.alias, new_bugs))
 
         log.info(f"Done editing {up.alias}")
         return up, caveats

@@ -622,6 +622,111 @@ class TestNewUpdate(BasePyTestCase):
         # At the end, ensure that the right kind of package was created.
         assert self.db.query(ModulePackage).count() == 1
 
+    def _post_multi_release_update(self):
+        """Submit builds of F17 and F18, and return the response and the updates created."""
+        self.create_release("18")
+        nvrs = ["bodhi-2.0.0-2.fc17", "bodhi-2.0.0-2.fc18"]
+
+        with mock.patch("bodhi.server.notifications._publish_with_retry"):
+            res = self.app.post_json("/updates/", self.get_update(nvrs), status="*")
+
+        self.db.expire_all()
+        updates = self.db.query(Update).join(Build).filter(Build.nvr.in_(nvrs)).all()
+        return res, {u.release.name: u for u in updates}
+
+    @pytest.mark.parametrize("task", ("work_on_bugs_task", "fetch_test_cases_task"))
+    def test_multi_release_task_not_queued(self, task):
+        """Failing to queue a task doesn't fail the creation of the updates."""
+        with (
+            mock.patch("bodhi.server.models.work_on_bugs_task"),
+            mock.patch("bodhi.server.models.fetch_test_cases_task"),
+            mock.patch(f"bodhi.server.models.{task}.delay", side_effect=OSError("broker down")),
+        ):
+            res, updates = self._post_multi_release_update()
+
+        assert res.status_int == 200
+        assert {n: u.request for n, u in updates.items()} == {
+            "F17": UpdateRequest.testing,
+            "F18": UpdateRequest.testing,
+        }
+        assert sum("broker down" in c["description"] for c in res.json["caveats"]) == 2
+
+    @mock.patch("bodhi.server.models.work_on_bugs_task", mock.Mock())
+    @mock.patch("bodhi.server.models.fetch_test_cases_task", mock.Mock())
+    @mock.patch("bodhi.server.models.Update.add_tag", side_effect=OSError("koji down"))
+    def test_multi_release_submit_to_testing_fails(self, add_tag):
+        """Updates which can't be submitted to testing are still created."""
+        res, updates = self._post_multi_release_update()
+
+        assert res.status_int == 200
+        assert {n: u.request for n, u in updates.items()} == {"F17": None, "F18": None}
+        assert [c["name"] for c in res.json["caveats"] if "koji down" in c["description"]] == [
+            "failure",
+            "failure",
+        ]
+
+    @mock.patch("bodhi.server.models.work_on_bugs_task", mock.Mock())
+    @mock.patch("bodhi.server.models.fetch_test_cases_task", mock.Mock())
+    def test_new_update_with_stable_request(self):
+        """A new update which can't go to stable yet is submitted to testing."""
+        new = Update.new.__func__
+
+        def request_stable(cls, request, data):
+            return new(cls, request, dict(data, request=UpdateRequest.stable))
+
+        with (
+            mock.patch.object(Update, "new", classmethod(request_stable)),
+            mock.patch("bodhi.server.notifications._publish_with_retry"),
+        ):
+            res = self.app.post_json("/updates/", self.get_update("bodhi-2.0.0-2.fc17"))
+
+        assert res.json["request"] == "testing"
+        assert not [c for c in res.json["caveats"] if c["name"] == "failure"]
+
+    @mock.patch("bodhi.server.models.work_on_bugs_task", mock.Mock())
+    @mock.patch("bodhi.server.models.fetch_test_cases_task", mock.Mock())
+    @pytest.mark.parametrize("failing", (["F17"], ["F18"], ["F17", "F18"]))
+    def test_multi_release_creation_fails(self, failing):
+        """A release failing doesn't stop the others, and it's an error if all of them fail."""
+        new = Update.new.__func__
+
+        def fail_some(cls, request, data):
+            if data["release"].name in failing:
+                raise OSError("database hiccup")
+            return new(cls, request, data)
+
+        with mock.patch.object(Update, "new", classmethod(fail_some)):
+            res, updates = self._post_multi_release_update()
+
+        assert sorted(updates) == sorted({"F17", "F18"} - set(failing))
+        if len(failing) == 2:
+            assert res.status_int == 400
+            assert "database hiccup" in res
+        else:
+            assert res.status_int == 200
+            assert [u["release"]["name"] for u in res.json["updates"]] == list(updates)
+            assert any(
+                c["description"] == f"Failed to create the update for {failing[0]}: database hiccup"
+                for c in res.json["caveats"]
+            )
+
+    @mock.patch(
+        "bodhi.server.services.updates.handle_side_and_related_tags_task.delay",
+        side_effect=OSError("broker down"),
+    )
+    @mock.patch("bodhi.server.models.work_on_bugs_task", mock.Mock())
+    @mock.patch("bodhi.server.models.fetch_test_cases_task", mock.Mock())
+    def test_side_tag_task_not_queued(self, delay):
+        """Failing to queue the side tag task doesn't fail the creation of the update."""
+        data = self.get_update(from_tag="f17-build-side-7777")
+        del data["builds"]
+
+        with mock.patch("bodhi.server.notifications._publish_with_retry"):
+            res = self.app.post_json("/updates/", data)
+
+        delay.assert_called_once()
+        assert any("broker down" in c["description"] for c in res.json["caveats"])
+
     def test_multiple_builds_of_same_module_stream(self, *args):
         self.create_release("27M")
 

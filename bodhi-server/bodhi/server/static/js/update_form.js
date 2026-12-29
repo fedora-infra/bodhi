@@ -6,6 +6,10 @@ $(document).ready(function() {
     UpdatesForm.prototype.success = function(data) {
         // display caveat popups first
         Form.prototype.success.call(this, data);
+        // Don't redirect, so failure messages can be read
+        if ((data.caveats || []).some(function(c) { return c.name === "failure"; })) {
+            return;
+        }
         // And then issue a redirect 1 second later.
         setTimeout(function() {
             // There are two kinds of success to distinguish:
