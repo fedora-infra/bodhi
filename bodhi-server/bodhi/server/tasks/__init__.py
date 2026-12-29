@@ -167,6 +167,7 @@ def tag_update_builds_task(tag: str, builds: list[str]):
 
 @app.task(
     name="bodhi.server.tasks.work_on_bugs",
+    ignore_result=True,
     autoretry_for=(ExternalCallException,),
     retry_kwargs={"max_retries": 5},
     retry_backoff=True,
@@ -182,6 +183,7 @@ def work_on_bugs_task(update: str, bugs: list[int]):
 
 @app.task(
     name="bodhi.server.tasks.fetch_test_cases",
+    ignore_result=True,
     autoretry_for=(ExternalCallException,),
     retry_kwargs={"max_retries": 5},
     retry_backoff=True,

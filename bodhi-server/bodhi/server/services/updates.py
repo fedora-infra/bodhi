@@ -623,21 +623,40 @@ def new_update(request):
                     }
                 )
             updates = []
-            for release in releases:
+            error = None
+            for release in sorted(releases, key=lambda r: r.name):
+                release_name = release.name
                 _data = copy.copy(data)  # Copy it because .new(..) mutates it
                 _data["builds"] = [b for b in builds if b.release == release]
                 _data["release"] = release
                 _data["from_tag"] = from_tag
 
                 log.info(f"Creating new update: {_data['builds']!r}")
-                result, _caveats = Update.new(request, _data)
-                log.debug(f"{result.alias} update created")
+                try:
+                    update, _caveats = Update.new(request, _data)
+                    # So that a failure for the next release can't roll this one back
+                    request.db.commit()
+                except Exception as e:  # noqa: BLE001
+                    log.exception("Failed to create update for %s", release_name)
+                    request.db.rollback()
+                    request.db.info.pop("messages", None)
+                    error = e
+                    caveats.append(
+                        {
+                            "name": "failure",
+                            "description": f"Failed to create the update for {release_name}: {e}",
+                        }
+                    )
+                    continue
+                log.debug(f"{update.alias} update created")
 
-                updates.append(result)
+                updates.append(update)
                 caveats.extend(_caveats)
 
-            if len(releases) > 1:
-                result = dict(updates=updates)
+            if not updates:
+                raise error
+
+            result = dict(updates=updates) if len(releases) > 1 else updates[0]
 
             if from_tag:
                 for u in updates:
@@ -647,7 +666,7 @@ def new_update(request):
                         # with the side-tag and its associate tags.
                         side_tag_signing_pending = u.release.get_pending_signing_side_tag(from_tag)
                         side_tag_testing_pending = u.release.get_pending_testing_side_tag(from_tag)
-                        handle_side_and_related_tags_task.delay(
+                        task_args = dict(
                             builds=builds,
                             pending_signing_tag=side_tag_signing_pending,
                             from_tag=from_tag,
@@ -659,11 +678,23 @@ def new_update(request):
                         # stable release.
                         pending_signing_tag = u.release.pending_signing_tag
                         candidate_tag = u.release.candidate_tag
-                        handle_side_and_related_tags_task.delay(
+                        task_args = dict(
                             builds=builds,
                             pending_signing_tag=pending_signing_tag,
                             from_tag=from_tag,
                             candidate_tag=candidate_tag,
+                        )
+
+                    try:
+                        handle_side_and_related_tags_task.delay(**task_args)
+                    except Exception as e:  # noqa: BLE001
+                        log.exception("Failed to queue the tagging of %s", u.alias)
+                        caveats.append(
+                            {
+                                "name": "failure",
+                                "description": f"{u.alias} was created, but its builds could not "
+                                f"be tagged: {e}",
+                            }
                         )
 
     except LockedUpdateException as e:
