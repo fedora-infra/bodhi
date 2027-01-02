@@ -39,7 +39,7 @@ Form.prototype.finish = function() {
 
 Form.prototype.success = function(data) {
     var self = this;
-    // cornice typically returns errors hung on error responses, but here we
+    // the API typically returns errors hung on error responses, but here we
     // are adding our own "caveats" list *optionally* to successful responses
     // that can explain more about what happened.
     // For instance, you might submit an update with positive karma on your own
@@ -82,7 +82,7 @@ Form.prototype.error = function(data) {
         $('#alertModal').modal('show');
     }
     else {
-        // Here is where we handle those error messages on the response by cornice.
+        // Here is where we handle those error messages on the response by the API.
         $.each(data.responseJSON.errors, function (i, error) {
             msg = self.messenger.post({
                 message: error.name.capitalize() + ' : ' + error.description,

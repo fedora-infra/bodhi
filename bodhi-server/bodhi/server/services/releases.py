@@ -20,8 +20,7 @@
 import math
 
 import bodhi.server.schemas
-import bodhi.server.services.errors
-from bodhi.server import log, security
+from bodhi.server import log
 from bodhi.server.models import (
     Build,
     BuildrootOverride,
@@ -34,6 +33,7 @@ from bodhi.server.models import (
     UpdateStatus,
     UpdateType,
 )
+from bodhi.server.validation import colander_body_validator, colander_querystring_validator
 from bodhi.server.validators import (
     validate_enums,
     validate_eol_date,
@@ -43,34 +43,11 @@ from bodhi.server.validators import (
     validate_tags,
     validate_updates,
 )
-from cornice import Service
-from cornice.validators import colander_body_validator, colander_querystring_validator
 from pyramid.exceptions import HTTPNotFound
+from pyramid.view import view_config
 from sqlalchemy import LABEL_STYLE_TABLENAME_PLUS_COL, distinct, func
 from sqlalchemy.exc import MultipleResultsFound, NoResultFound
 from sqlalchemy.sql import or_
-
-release = Service(
-    name="release",
-    path="/releases/{name}",
-    description="Fedora Releases",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
-releases = Service(
-    name="releases",
-    path="/releases/",
-    description="Fedora Releases",
-    factory=security.AdminACLFactory,
-    # Note, this 'rw' is not a typo. The @releases service has
-    # a ``post`` section at the bottom.
-    cors_origins=bodhi.server.security.cors_origins_rw,
-)
-list_releases = Service(
-    name="list_releases",
-    path="/list_releases/",
-    description="Fedora Releases",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
 
 
 def _resolve_rawhide_release(db, id: str):
@@ -93,10 +70,11 @@ def _resolve_rawhide_release(db, id: str):
     return Release.get(id)
 
 
-@release.get(
+@view_config(
+    route_name="release",
+    request_method="GET",
     accept="text/html",
     renderer="release.html",
-    error_handler=bodhi.server.services.errors.html_handler,
 )
 def get_release_html(request):
     """
@@ -197,15 +175,13 @@ def get_release_html(request):
     )
 
 
-@release.get(
-    accept=("application/json", "text/json"),
-    renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
-)
-@release.get(
-    accept=("application/javascript"),
+@view_config(route_name="release", request_method="GET", accept="application/json", renderer="json")
+@view_config(route_name="release", request_method="GET", accept="text/json", renderer="json")
+@view_config(
+    route_name="release",
+    request_method="GET",
+    accept="application/javascript",
     renderer="jsonp",
-    error_handler=bodhi.server.services.errors.jsonp_handler,
 )
 def get_release_json(request):
     """
@@ -233,11 +209,12 @@ releases_get_validators = (
 )
 
 
-@releases.get(
+@view_config(
+    route_name="releases",
+    request_method="GET",
     accept="text/html",
     schema=bodhi.server.schemas.ListReleaseSchema(),
     renderer="releases.html",
-    error_handler=bodhi.server.services.errors.html_handler,
     validators=releases_get_validators,
 )
 def query_releases_html(request):
@@ -319,20 +296,27 @@ def query_releases_html(request):
     return {"release_updates_counts": release_updates_counts, "active": active}
 
 
-@list_releases.get(
-    accept=("application/json", "text/json"),
+_list_releases_json = dict(
+    request_method="GET",
     schema=bodhi.server.schemas.ListReleaseSchema(),
-    renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
     validators=releases_get_validators,
 )
-@releases.get(
-    accept=("application/json", "text/json"),
-    schema=bodhi.server.schemas.ListReleaseSchema(),
+
+
+@view_config(
+    route_name="list_releases",
+    accept="application/json",
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
-    validators=releases_get_validators,
+    **_list_releases_json,
 )
+@view_config(route_name="list_releases", accept="text/json", renderer="json", **_list_releases_json)
+@view_config(
+    route_name="releases",
+    accept="application/json",
+    renderer="json",
+    **_list_releases_json,
+)
+@view_config(route_name="releases", accept="text/json", renderer="json", **_list_releases_json)
 def query_releases_json(request):
     """
     Search releases by given criteria, returning the results as JSON.
@@ -403,11 +387,12 @@ def query_releases_json(request):
     )
 
 
-@releases.post(
+@view_config(
+    route_name="releases",
+    request_method="POST",
     schema=bodhi.server.schemas.SaveReleaseSchema(),
     permission="admin",
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
     validators=(
         colander_body_validator,
         validate_tags,

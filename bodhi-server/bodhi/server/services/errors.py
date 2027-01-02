@@ -17,6 +17,7 @@
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 """Define utilities for handling errors in the service modules."""
 
+import json
 import logging
 import re
 
@@ -26,19 +27,6 @@ import pyramid.httpexceptions
 import pyramid.response
 from bodhi.server.config import config
 from bodhi.server.util import get_absolute_path
-
-try:  # pragma: no cover
-    from cornice.util import json_error
-
-    json_handler = json_error
-    jsonp_handler = json_error
-except ImportError:  # pragma: no cover
-    from cornice.renderer import CorniceRenderer
-
-    renderer = CorniceRenderer()
-    json_handler = renderer.render_errors
-    jsonp_handler = renderer.render_errors
-
 
 log = logging.getLogger("bodhi")
 
@@ -70,6 +58,23 @@ def status2summary(status):
     cls = pyramid.httpexceptions.status_map[status]
     camel = cls.__name__[4:]
     return camel2space(camel)
+
+
+class json_handler(pyramid.httpexceptions.HTTPError):
+    """A JSON formatting handler for all our errors."""
+
+    def __init__(self, request):
+        """
+        Render the request's errors as JSON.
+
+        Args:
+            request (pyramid.request.Request): The current Request.
+        """
+        body = json.dumps({"status": "error", "errors": request.errors})
+        pyramid.response.Response.__init__(self, body)
+
+        self.status = request.errors.status
+        self.content_type = "application/json"
 
 
 class html_handler(pyramid.httpexceptions.HTTPError):

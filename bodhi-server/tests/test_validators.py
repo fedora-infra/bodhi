@@ -24,7 +24,7 @@ import koji
 import pytest
 from bodhi.server import buildsys, models, validators
 from bodhi.server.exceptions import BodhiException
-from cornice.errors import Errors
+from bodhi.server.validation import Errors
 from fedora_messaging import api
 from fedora_messaging import testing as fml_testing
 from pyramid import exceptions

@@ -25,7 +25,6 @@ from collections import defaultdict
 from bodhi.server import bugs, buildsys
 from bodhi.server.config import config as bodhi_config
 from bodhi.server.security import BodhiSecurityPolicy
-from cornice.validators import DEFAULT_FILTERS
 from dogpile.cache import make_region
 from munch import munchify
 from pyramid.config import Configurator
@@ -128,22 +127,6 @@ def get_releases(request):
     return Release.all_releases()
 
 
-def exception_filter(response, request):
-    """
-    Log exceptions that get thrown up to cornice.
-
-    Args:
-        response (object): The response returned by a request handler.
-        request (pyramid.request.Request): The current web request.
-    """
-    if isinstance(response, Exception):
-        log.exception("Unhandled exception raised:  %r", response)
-    return response
-
-
-DEFAULT_FILTERS.insert(0, exception_filter)
-
-
 #
 # Bodhi initialization
 #
@@ -234,7 +217,6 @@ def main(global_config, testing=None, session=None, **settings):
 
     # Plugins
     config.include("pyramid_mako")
-    config.include("cornice")
 
     # Lazy-loaded memoized request properties
     if session:
@@ -327,6 +309,7 @@ def main(global_config, testing=None, session=None, **settings):
     # Legacy: Redirect the previously self-hosted documentation
     # https://docs.pylonsproject.org/projects/pyramid/en/latest/narr/hybrid.html#using-subpath-in-a-route-pattern
     config.add_route("docs", "/docs/*subpath")
+    config.include("bodhi.server.services")
 
     config.scan("bodhi.server.views")
     config.scan("bodhi.server.services")

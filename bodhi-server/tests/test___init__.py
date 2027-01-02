@@ -31,32 +31,6 @@ from pyramid import authentication, testing
 from . import base
 
 
-class TestExceptionFilter:
-    """Test the exception_filter() function."""
-
-    @mock.patch("bodhi.server.log.exception")
-    def test_exception(self, exception):
-        """An Exception should be logged and returned."""
-        request_response = OSError("Your money is gone.")
-
-        # The second argument is not used.
-        response = server.exception_filter(request_response, None)
-
-        assert response == request_response
-        exception.assert_called_once_with("Unhandled exception raised:  %r", request_response)
-
-    @mock.patch("bodhi.server.log.exception")
-    def test_no_exception(self, exception):
-        """A non-exception should not be logged and should be returned."""
-        request_response = "Your money is safe with me."
-
-        # The second argument is not used.
-        response = server.exception_filter(request_response, None)
-
-        assert response == request_response
-        assert exception.call_count == 0
-
-
 class TestGetBuildinfo:
     """Test get_buildinfo()."""
 

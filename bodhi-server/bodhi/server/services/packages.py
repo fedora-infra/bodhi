@@ -20,26 +20,18 @@
 import math
 
 import bodhi.server.schemas
-import bodhi.server.security
-import bodhi.server.services.errors
 from bodhi.server.models import Package
-from cornice import Service
-from cornice.validators import colander_querystring_validator
+from bodhi.server.validation import colander_querystring_validator
+from pyramid.view import view_config
 from sqlalchemy import LABEL_STYLE_TABLENAME_PLUS_COL, distinct, func
 from sqlalchemy.sql.expression import case
 
-packages = Service(
-    name="packages",
-    path="/packages/",
-    description="PkgDB packages",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
 
-
-@packages.get(
+@view_config(
+    route_name="packages",
+    request_method="GET",
     schema=bodhi.server.schemas.ListPackageSchema(),
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
     validators=(colander_querystring_validator,),
 )
 def query_packages(request):

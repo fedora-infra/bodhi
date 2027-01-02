@@ -1448,7 +1448,7 @@ class TestEditUpdateForm(BasePyTestCase):
         )
         assert "<h1>403 <small>Forbidden</small></h1>" in resp
         assert (
-            '<p class="lead">Unauthorized: get_update_for_editing__GET failed permission check</p>'
+            '<p class="lead">Unauthorized: get_update_for_editing failed permission check</p>'
             in resp
         )
 

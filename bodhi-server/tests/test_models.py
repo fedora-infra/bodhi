@@ -28,7 +28,6 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from unittest import mock
 
-import cornice
 import pytest
 import requests.exceptions
 from bodhi.messages.schemas import errata as errata_schemas
@@ -52,6 +51,7 @@ from bodhi.server.models import (
     UpdateSuggestion,
     UpdateType,
 )
+from bodhi.server.validation import Errors
 from fedora_messaging.api import Message
 from fedora_messaging.testing import mock_sends
 from mediawiki.exceptions import HTTPTimeoutError, MediaWikiAPIURLError
@@ -3940,7 +3940,7 @@ class TestUpdate(ModelTest):
         """Ensure that test gating is not updated when it is disabled in config."""
         config["test_gating.required"] = False
         req = DummyRequest(user=DummyUser())
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         self.obj.request = None
         self.obj.test_gating_status = None
@@ -3977,7 +3977,7 @@ class TestUpdate(ModelTest):
         """Ensure that test gating is  updated when it is enabled in config."""
         config["test_gating.required"] = True
         req = DummyRequest(user=DummyUser())
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         self.obj.request = None
         self.obj.test_gating_status = None
@@ -4013,7 +4013,7 @@ class TestUpdate(ModelTest):
     def test_set_request_pending_stable(self):
         """Ensure that we can submit an update to stable if it is pending and has enough karma."""
         req = DummyRequest(user=DummyUser())
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         assert self.obj.status == UpdateStatus.pending
         # disable autokarma, so sending the comment doesn't do the request
@@ -4044,7 +4044,7 @@ class TestUpdate(ModelTest):
         the release is frozen.
         """
         req = DummyRequest(user=DummyUser())
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         assert self.obj.status == UpdateStatus.pending
         self.obj.release.state = ReleaseState.frozen
@@ -4076,7 +4076,7 @@ class TestUpdate(ModelTest):
         previously ejected from push.
         """
         req = DummyRequest(user=DummyUser())
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = get_session.return_value
         self.obj.status = UpdateStatus.pending
         self.obj.request = None
@@ -4106,7 +4106,7 @@ class TestUpdate(ModelTest):
     def test_set_request_resubmit_candidate_tag_missing(self, get_session):
         """Ensure that set_request() adds the candidate tag back to a resubmitted build."""
         req = DummyRequest(user=DummyUser())
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = get_session.return_value
         self.obj.status = UpdateStatus.unpushed
         self.obj.request = None
@@ -4135,7 +4135,7 @@ class TestUpdate(ModelTest):
     def test_set_request_revoke_pending_stable(self):
         """Ensure that we can revoke a pending/stable update with set_request()."""
         req = DummyRequest(user=DummyUser())
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         self.obj.status = UpdateStatus.pending
         self.obj.request = UpdateRequest.stable
@@ -4158,7 +4158,7 @@ class TestUpdate(ModelTest):
         minimum testing requirements.
         """
         req = DummyRequest(user=DummyUser())
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         assert self.obj.status == UpdateStatus.pending
         with pytest.raises(BodhiException) as exc:
@@ -4172,7 +4172,7 @@ class TestUpdate(ModelTest):
 
     def test_set_request_stable_after_week_in_testing(self):
         req = DummyRequest()
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         req.user = model.User(name="bob")
 
@@ -4204,7 +4204,7 @@ class TestUpdate(ModelTest):
     def test_set_request_stable_when_release_is_frozen(self):
         """Ensure that Bodhi will infom user about push to stable delay when release is frozen."""
         req = DummyRequest()
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         req.user = model.User(name="bob")
 
@@ -4248,7 +4248,7 @@ class TestUpdate(ModelTest):
     def test_set_request_stable_epel_requirements_not_met(self):
         """Test set_request() for EPEL update requesting stable that doesn't meet requirements."""
         req = DummyRequest()
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         req.user = model.User(name="bob")
         self.obj.release.id_prefix = "FEDORA-EPEL"
@@ -4267,7 +4267,7 @@ class TestUpdate(ModelTest):
     def test_set_request_stable_epel_requirements_not_met_not_testing(self):
         """Test set_request() for EPEL update not meeting requirements that isn't testing."""
         req = DummyRequest()
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         req.user = model.User(name="bob")
         self.obj.release.id_prefix = "FEDORA-EPEL"
@@ -4294,7 +4294,7 @@ class TestUpdate(ModelTest):
         """
         config["test_gating.required"] = True
         req = DummyRequest()
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         req.user = model.User(name="bob")
 
@@ -4316,7 +4316,7 @@ class TestUpdate(ModelTest):
     def test_set_request_string_action(self):
         """Ensure that the action can be passed as a str."""
         req = DummyRequest(user=DummyUser())
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         req.koji = buildsys.get_session()
         assert self.obj.status == UpdateStatus.pending
         # disable autokarma, so sending the comment doesn't do the request
@@ -4420,7 +4420,7 @@ class TestUpdate(ModelTest):
 
     def test_set_request_obsolete(self):
         req = DummyRequest(user=DummyUser())
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         assert self.obj.status == UpdateStatus.pending
 
         with mock_sends(update_schemas.UpdateRequestObsoleteV1):
@@ -5088,7 +5088,7 @@ class TestBuildrootOverride(ModelTest):
         """new() should put an error on the request if the BRO already exists."""
         req = DummyRequest(user=DummyUser())
         req.db = self.db
-        req.errors = cornice.Errors()
+        req.errors = Errors()
         bro = model.BuildrootOverride.query.first()
 
         resp = model.BuildrootOverride.new(req, build=bro.build)

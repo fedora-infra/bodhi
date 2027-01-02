@@ -20,11 +20,9 @@
 import typing
 from importlib import metadata
 
-from bodhi.server import security
-from bodhi.server.services import errors
-from cornice.resource import resource, view
 from pyramid import httpexceptions
 from pyramid.authorization import Allow, Everyone
+from pyramid.view import view_config
 
 if typing.TYPE_CHECKING:  # pragma: no cover
     import pyramid.request.Request
@@ -33,11 +31,6 @@ if typing.TYPE_CHECKING:  # pragma: no cover
 READ_ACL = "view_schemas"
 
 
-@resource(
-    collection_path="/message-schemas/v1/",
-    path="/message-schemas/v1/{topic}",
-    description="Message schemas",
-)
 class MessageSchemasV1:
     """
     Defines resources for serving Bodhi's message schemas.
@@ -66,11 +59,18 @@ class MessageSchemasV1:
         """
         return [(Allow, Everyone, READ_ACL)]
 
-    @view(
-        accept=("application/json", "text/json"),
+    @view_config(
+        route_name="collection_messageschemasv1",
+        request_method="GET",
+        accept="application/json",
         renderer="json",
-        cors_origins=security.cors_origins_ro,
-        error_handler=errors.json_handler,
+        permission=READ_ACL,
+    )
+    @view_config(
+        route_name="collection_messageschemasv1",
+        request_method="GET",
+        accept="text/json",
+        renderer="json",
         permission=READ_ACL,
     )
     def collection_get(self) -> typing.Iterable[str]:
@@ -88,11 +88,18 @@ class MessageSchemasV1:
             if m.value.startswith("bodhi.")
         ]
 
-    @view(
-        accept=("application/json", "text/json"),
+    @view_config(
+        route_name="messageschemasv1",
+        request_method="GET",
+        accept="application/json",
         renderer="json",
-        cors_origins=security.cors_origins_ro,
-        error_handler=errors.json_handler,
+        permission=READ_ACL,
+    )
+    @view_config(
+        route_name="messageschemasv1",
+        request_method="GET",
+        accept="text/json",
+        renderer="json",
         permission=READ_ACL,
     )
     def get(self) -> dict:

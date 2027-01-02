@@ -20,56 +20,25 @@
 import math
 
 import bodhi.server.schemas
-import bodhi.server.security
-import bodhi.server.services.errors
 import bodhi.server.services.updates
 from bodhi.server.models import Group, Update, User
+from bodhi.server.validation import colander_querystring_validator
 from bodhi.server.validators import validate_groups, validate_updates
-from cornice import Service
-from cornice.validators import colander_querystring_validator
 from pyramid.exceptions import HTTPNotFound
+from pyramid.view import view_config
 from sqlalchemy import LABEL_STYLE_TABLENAME_PLUS_COL, distinct, func
 from sqlalchemy.sql import or_
 
-user = Service(
-    name="user",
-    path=r"/users/{name:\S+}",
-    description="Bodhi users",
-    # These we leave wide-open since these are only GETs
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
 
-users = Service(
-    name="users",
-    path="/users/",
-    description="Bodhi users",
-    # These we leave wide-open since these are only GETs
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
-
-users_rss = Service(
-    name="users_rss",
-    path="/rss/users/",
-    description="Bodhi users RSS feed",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
-
-
-@user.get(
-    accept=("application/json", "text/json"),
-    renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
-)
-@user.get(
-    accept=("application/javascript"),
+@view_config(route_name="user", request_method="GET", accept="application/json", renderer="json")
+@view_config(route_name="user", request_method="GET", accept="text/json", renderer="json")
+@view_config(
+    route_name="user",
+    request_method="GET",
+    accept="application/javascript",
     renderer="jsonp",
-    error_handler=bodhi.server.services.errors.json_handler,
 )
-@user.get(
-    accept="text/html",
-    renderer="user.html",
-    error_handler=bodhi.server.services.errors.html_handler,
-)
+@view_config(route_name="user", request_method="GET", accept="text/html", renderer="user.html")
 def get_user(request):
     """
     Return a user given by username.
@@ -114,33 +83,16 @@ validators = (
 )
 
 
-@users.get(
+_list_users = dict(
+    request_method="GET",
     schema=bodhi.server.schemas.ListUserSchema(),
-    accept=("application/json", "text/json"),
-    renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
     validators=validators,
 )
-@users.get(
-    schema=bodhi.server.schemas.ListUserSchema(),
-    accept=("application/javascript"),
-    renderer="jsonp",
-    error_handler=bodhi.server.services.errors.jsonp_handler,
-    validators=validators,
-)
-@users.get(
-    schema=bodhi.server.schemas.ListUserSchema(),
-    renderer="rss",
-    accept=("application/atom+xml",),
-    error_handler=bodhi.server.services.errors.html_handler,
-    validators=validators,
-)
-@users_rss.get(
-    schema=bodhi.server.schemas.ListUserSchema(),
-    renderer="rss",
-    error_handler=bodhi.server.services.errors.html_handler,
-    validators=validators,
-)
+@view_config(route_name="users", accept="application/json", renderer="json", **_list_users)
+@view_config(route_name="users", accept="text/json", renderer="json", **_list_users)
+@view_config(route_name="users", accept="application/javascript", renderer="jsonp", **_list_users)
+@view_config(route_name="users", accept="application/atom+xml", renderer="rss", **_list_users)
+@view_config(route_name="users_rss", renderer="rss", **_list_users)
 def query_users(request):
     """
     Search for users by various criteria.

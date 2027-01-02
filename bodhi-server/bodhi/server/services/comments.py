@@ -21,10 +21,9 @@ import math
 import warnings
 
 import bodhi.server.schemas
-import bodhi.server.security
-import bodhi.server.services.errors
 from bodhi.server import log
 from bodhi.server.models import Build, Comment, Update, User
+from bodhi.server.validation import colander_body_validator, colander_querystring_validator
 from bodhi.server.validators import (
     validate_bug_feedback,
     validate_comment_id,
@@ -36,56 +35,25 @@ from bodhi.server.validators import (
     validate_updates,
     validate_username,
 )
-from cornice import Service
-from cornice.validators import colander_body_validator, colander_querystring_validator
 from pyramid.httpexceptions import HTTPForbidden
+from pyramid.view import view_config
 from sqlalchemy import LABEL_STYLE_TABLENAME_PLUS_COL, distinct, func
 from sqlalchemy.sql import and_, or_
 
-comment = Service(
-    name="comment",
-    path="/comments/{id}",
+_get_comment = dict(
+    request_method="GET",
     validators=(validate_comment_id,),
-    description="Comment submission service",
-    cors_origins=bodhi.server.security.cors_origins_ro,
 )
-
-comments = Service(
-    name="comments",
-    path="/comments/",
-    description="Comment submission service",
-    # Note, this 'rw' is not a typo.  the @comments service has
-    # a ``post`` section at the bottom.
-    cors_origins=bodhi.server.security.cors_origins_rw,
-)
-comments_rss = Service(
-    name="comments_rss",
-    path="/rss/comments/",
-    description="Comments RSS feed",
-    cors_origins=bodhi.server.security.cors_origins_ro,
-)
-
-
-@comment.get(
-    accept=("application/json", "text/json"),
-    renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
-)
-@comment.get(
-    accept=("application/javascript"),
+@view_config(route_name="comment", accept="application/json", renderer="json", **_get_comment)
+@view_config(route_name="comment", accept="text/json", renderer="json", **_get_comment)
+@view_config(
+    route_name="comment",
+    accept="application/javascript",
     renderer="jsonp",
-    error_handler=bodhi.server.services.errors.jsonp_handler,
+    **_get_comment,
 )
-@comment.get(
-    accept=("application/atom+xml"),
-    renderer="rss",
-    error_handler=bodhi.server.services.errors.html_handler,
-)
-@comment.get(
-    accept="text/html",
-    renderer="comment.html",
-    error_handler=bodhi.server.services.errors.html_handler,
-)
+@view_config(route_name="comment", accept="application/atom+xml", renderer="rss", **_get_comment)
+@view_config(route_name="comment", accept="text/html", renderer="comment.html", **_get_comment)
 def get_comment(request):
     """
     Return a single comment from an id.
@@ -108,40 +76,22 @@ validators = (
 )
 
 
-@comments_rss.get(
+_list_comments = dict(
+    request_method="GET",
     schema=bodhi.server.schemas.ListCommentSchema(),
-    renderer="rss",
-    error_handler=bodhi.server.services.errors.html_handler,
     validators=validators,
 )
-@comments.get(
-    schema=bodhi.server.schemas.ListCommentSchema(),
-    renderer="rss",
-    accept=("application/atom+xml",),
-    error_handler=bodhi.server.services.errors.html_handler,
-    validators=validators,
-)
-@comments.get(
-    schema=bodhi.server.schemas.ListCommentSchema(),
-    accept=("application/json", "text/json"),
-    renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
-    validators=validators,
-)
-@comments.get(
-    schema=bodhi.server.schemas.ListCommentSchema(),
-    accept=("application/javascript"),
+@view_config(route_name="comments_rss", renderer="rss", **_list_comments)
+@view_config(route_name="comments", accept="application/atom+xml", renderer="rss", **_list_comments)
+@view_config(route_name="comments", accept="application/json", renderer="json", **_list_comments)
+@view_config(route_name="comments", accept="text/json", renderer="json", **_list_comments)
+@view_config(
+    route_name="comments",
+    accept="application/javascript",
     renderer="jsonp",
-    error_handler=bodhi.server.services.errors.jsonp_handler,
-    validators=validators,
+    **_list_comments,
 )
-@comments.get(
-    schema=bodhi.server.schemas.ListCommentSchema(),
-    accept=("text/html"),
-    renderer="comments.html",
-    error_handler=bodhi.server.services.errors.html_handler,
-    validators=validators,
-)
+@view_config(route_name="comments", accept="text/html", renderer="comments.html", **_list_comments)
 def query_comments(request):
     """
     Search for comments matching given search parameters.
@@ -221,10 +171,11 @@ def query_comments(request):
     )
 
 
-@comments.post(
+@view_config(
+    route_name="comments",
+    request_method="POST",
     schema=bodhi.server.schemas.SaveCommentSchema(),
     renderer="json",
-    error_handler=bodhi.server.services.errors.json_handler,
     validators=(
         colander_body_validator,
         validate_update,
