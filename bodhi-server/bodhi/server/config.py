@@ -455,6 +455,8 @@ class BodhiConfig(dict):
         "pungi.labeltype": {"value": "Update", "validator": str},
         "query_wiki_test_cases": {"value": False, "validator": _validate_bool},
         "release_team_address": {"value": "bodhiadmin-members@fedoraproject.org", "validator": str},
+        "security_digest_dir": {"value": "/tmp", "validator": str},
+        "security_digest_excluded_rels": {"value": [], "validator": _generate_list_validator(",")},
         "session.secret": {"value": "CHANGEME", "validator": _validate_secret},
         "skopeo.cmd": {
             "value": "/usr/bin/skopeo",

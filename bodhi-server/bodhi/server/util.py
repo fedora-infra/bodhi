@@ -50,7 +50,16 @@ import packaging
 import requests
 import rpm
 import zstandard
-from bodhi.server import Session, __version__, buildsys, ffmarkdown, log
+from bodhi.server import (
+    DIGEST_CHARS,
+    DIGEST_PREFIX,
+    DIGEST_SUFFIX,
+    Session,
+    __version__,
+    buildsys,
+    ffmarkdown,
+    log,
+)
 from bodhi.server.config import config
 from bodhi.server.exceptions import RepodataException
 from bs4 import BeautifulSoup
@@ -1505,3 +1514,53 @@ def get_createrepo_config(rel):
                 "compatibility": configfile["DEFAULT"].getboolean("compatibility"),
             }
         )
+
+
+def security_digest_filename(release_name: str) -> str:
+    """Return the name of the security digest file of a release."""
+    return f"{DIGEST_PREFIX}{release_name.lower()}{DIGEST_SUFFIX}"
+
+
+def security_digest_path(name: str) -> str | None:
+    """Return the path of the digest with the given name, or None if it can't be served."""
+    if (
+        not name.startswith(DIGEST_PREFIX)
+        or not name.endswith(DIGEST_SUFFIX)
+        or len(name) <= len(DIGEST_PREFIX) + len(DIGEST_SUFFIX)
+        or not set(name) <= DIGEST_CHARS
+    ):
+        return None
+    base = os.path.realpath(config["security_digest_dir"])
+    path = os.path.realpath(os.path.join(base, name))
+    if not path.startswith(base + os.sep):
+        return None
+    return path
+
+
+def has_security_digest(context, release_name):
+    """
+    Check if a security digest file exists for the Release.
+
+    Args:
+        context (mako.runtime.Context): Unused.
+        release_name (bodhi.server.models.Release): The release to look for.
+    Returns:
+        bool: True if the digest file exists and can be served, False otherwise.
+    """
+    path = security_digest_path(security_digest_filename(release_name))
+    return path is not None and os.path.isfile(path)
+
+
+def security_digest_url(context, release_name):
+    """
+    Return the URL of the security digest of the Release.
+
+    Args:
+        context (mako.runtime.Context): The current template rendering context.
+        release_name (str): The name of the release the digest refers to.
+    Returns:
+        str: The URL of the digest file.
+    """
+    return context["request"].route_url(
+        "security_digest", filename=security_digest_filename(release_name)
+    )

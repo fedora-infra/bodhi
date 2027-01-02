@@ -395,3 +395,15 @@ __bold__
 <%def name="frozen_badge()">
   <span class="badge bg-info ms-1" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="This release is currently frozen and updates will not be pushed to stable until freeze is lifted">frozen</span>
 </%def>
+
+<%def name="security_digest_download(rel_name)">
+  %if util.has_security_digest(rel_name):
+  <a href="${util.security_digest_url(rel_name)}"
+     data-bs-toggle="tooltip" data-bs-placement="top"
+     data-bs-title="Download security digest for this Release">
+    <i class="fa fa-fw fa-download"></i>
+  </a>
+  %else:
+  Not Available
+  %endif
+</%def>

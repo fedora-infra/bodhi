@@ -42,6 +42,11 @@ __version__ = METADATA["version"]
 # This is a regular expression used to match username mentions in comments.
 MENTION_RE = r"(?<!\S)(@[\w-]+)"
 
+# Security digest filename
+DIGEST_PREFIX = "security-digest-"
+DIGEST_SUFFIX = ".json.gz"
+DIGEST_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789._-")
+
 log = python_logging.getLogger(__name__)
 cache_region = None
 
@@ -255,6 +260,7 @@ def main(global_config, testing=None, session=None, **settings):
     # Templating
     config.add_mako_renderer(".html", settings_prefix="mako.")
     config.add_static_view(f"static/v{__version__}", "bodhi.server:static")
+    config.add_static_view("schemas", "bodhi.server:static_schemas")
 
     from bodhi.server.renderers import rss
 
@@ -323,6 +329,7 @@ def main(global_config, testing=None, session=None, **settings):
     # service endpoints
     config.add_route("get_critpath_components", "/get_critpath_components")
     config.add_route("get_ccp_components", "/get_ccp_components")
+    config.add_route("security_digest", "/security-digests/{filename}")
 
     # Legacy: Redirect the previously self-hosted documentation
     # https://docs.pylonsproject.org/projects/pyramid/en/latest/narr/hybrid.html#using-subpath-in-a-route-pattern

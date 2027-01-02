@@ -193,3 +193,13 @@ def fetch_test_cases_task(update: str):
     log.info("Received an order to fetch test cases")
     _do_init()
     main(update)
+
+
+@app.task(name="make_security_digests")
+def make_security_digests_task(**kwargs):
+    """Trigger the make security digests job. This is a periodic task."""
+    from .make_security_digests import main
+
+    log.info("Received a make security digests order")
+    _do_init()
+    main()

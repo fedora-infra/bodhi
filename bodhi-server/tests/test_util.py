@@ -1744,3 +1744,162 @@ class TestGetCreaterepoConfig(base.BasePyTestCase):
         assert cr_config.zchunk is True
         mock_log.error.assert_any_call(f"Error reading {broken_config}.")
         mock_log.warning.assert_any_call("No createrepo_c config file found.")
+
+
+class TestHasSecurityDigest(base.BasePyTestCase):
+    """Test the has_security_digest() function."""
+
+    def test_digest_exists(self, tmp_path):
+        """The function returns True if the digest of the release exists."""
+        (tmp_path / "security-digest-f43.json.gz").write_bytes(b"digest")
+
+        with mock.patch.dict(config, {"security_digest_dir": str(tmp_path)}):
+            assert util.has_security_digest(None, "F43") is True
+
+    def test_digest_of_another_release(self, tmp_path):
+        """The function returns False if only the digests of other releases exist."""
+        (tmp_path / "security-digest-f42.json.gz").write_bytes(b"digest")
+
+        with mock.patch.dict(config, {"security_digest_dir": str(tmp_path)}):
+            assert util.has_security_digest(None, "F43") is False
+
+    def test_directory_does_not_exist(self, tmp_path):
+        """A missing directory is not an error: there is just no digest."""
+
+        with mock.patch.dict(config, {"security_digest_dir": str(tmp_path / "missing")}):
+            assert util.has_security_digest(None, "F43") is False
+
+    def test_not_a_file(self, tmp_path):
+        """Something which is not a regular file is not a digest."""
+        (tmp_path / "security-digest-f43.json.gz").mkdir()
+
+        with mock.patch.dict(config, {"security_digest_dir": str(tmp_path)}):
+            assert util.has_security_digest(None, "F43") is False
+
+    def test_name_that_can_not_be_served(self, tmp_path):
+        """No link is shown for a digest which the view would refuse to serve."""
+        (tmp_path / "security-digest-f 43.json.gz").write_bytes(b"digest")
+
+        with mock.patch.dict(config, {"security_digest_dir": str(tmp_path)}):
+            assert util.has_security_digest(None, "F 43") is False
+
+    def test_symlink_outside_directory(self, tmp_path):
+        """A symbolic link pointing outside of the digests directory is not a digest."""
+        digests = tmp_path / "digests"
+        digests.mkdir()
+        (tmp_path / "secret").write_text("secret")
+        (digests / "security-digest-f43.json.gz").symlink_to(tmp_path / "secret")
+
+        with mock.patch.dict(config, {"security_digest_dir": str(digests)}):
+            assert util.has_security_digest(None, "F43") is False
+
+
+class TestSecurityDigestFilename:
+    """Test the security_digest_filename() function."""
+
+    @pytest.mark.parametrize(
+        ("release_name", "expected"),
+        (
+            ("F43", "security-digest-f43.json.gz"),
+            ("EPEL-10.1", "security-digest-epel-10.1.json.gz"),
+            ("ELN", "security-digest-eln.json.gz"),
+        ),
+    )
+    def test_filename(self, release_name, expected):
+        """The name of the file is built from the lower case name of the release."""
+        assert util.security_digest_filename(release_name) == expected
+
+
+class TestSecurityDigestPath(base.BasePyTestCase):
+    """Test the security_digest_path() function."""
+
+    def test_valid_name(self, tmp_path):
+        """A valid name gives the path in the digests directory, even if the file is missing."""
+        with mock.patch.dict(config, {"security_digest_dir": str(tmp_path)}):
+            path = util.security_digest_path("security-digest-f43.json.gz")
+
+        assert path == str(tmp_path.resolve() / "security-digest-f43.json.gz")
+
+    def test_name_with_dots(self, tmp_path):
+        """Names of releases like EPEL-10.1, which contain a dot, are valid."""
+        with mock.patch.dict(config, {"security_digest_dir": str(tmp_path)}):
+            path = util.security_digest_path("security-digest-epel-10.1.json.gz")
+
+        assert path == str(tmp_path.resolve() / "security-digest-epel-10.1.json.gz")
+
+    @pytest.mark.parametrize(
+        "name",
+        (
+            "",
+            # Not a digest
+            "secret.txt",
+            "security-digest-f43.json",
+            "security-digest-f43.json.gz.tmp",
+            "tmpab12cd.tmp",
+            # No release in the name
+            "security-digest-.json.gz",
+            # Characters which are not allowed
+            "Security-Digest-F43.json.gz",
+            "security-digest-f 43.json.gz",
+            "security-digest-\u00e9.json.gz",
+            # Anything which is not directly in the digests directory
+            "sub/security-digest-f43.json.gz",
+            "../security-digest-f43.json.gz",
+            "security-digest-f43.json.gz/",
+        ),
+    )
+    def test_invalid_name(self, name, tmp_path):
+        """Names which are not the ones of the digests are refused."""
+        with mock.patch.dict(config, {"security_digest_dir": str(tmp_path)}):
+            assert util.security_digest_path(name) is None
+
+    def test_symlink_outside_directory(self, tmp_path):
+        """A symbolic link pointing outside of the digests directory is refused."""
+        digests = tmp_path / "digests"
+        digests.mkdir()
+        (tmp_path / "secret").write_text("secret")
+        (digests / "security-digest-f43.json.gz").symlink_to(tmp_path / "secret")
+
+        with mock.patch.dict(config, {"security_digest_dir": str(digests)}):
+            assert util.security_digest_path("security-digest-f43.json.gz") is None
+
+    def test_symlink_inside_directory(self, tmp_path):
+        """A symbolic link which stays in the digests directory gives the real path."""
+        (tmp_path / "security-digest-f43.json.gz").write_bytes(b"digest")
+        (tmp_path / "security-digest-latest.json.gz").symlink_to(
+            tmp_path / "security-digest-f43.json.gz"
+        )
+
+        with mock.patch.dict(config, {"security_digest_dir": str(tmp_path)}):
+            path = util.security_digest_path("security-digest-latest.json.gz")
+
+        assert path == str(tmp_path.resolve() / "security-digest-f43.json.gz")
+
+    def test_directory_is_a_symlink(self, tmp_path):
+        """The configured directory can be a symbolic link."""
+        digests = tmp_path / "digests"
+        digests.mkdir()
+        link = tmp_path / "link"
+        link.symlink_to(digests)
+
+        with mock.patch.dict(config, {"security_digest_dir": str(link)}):
+            path = util.security_digest_path("security-digest-f43.json.gz")
+
+        assert path == str(digests.resolve() / "security-digest-f43.json.gz")
+
+
+class TestSecurityDigestUrl:
+    """Test the security_digest_url() function."""
+
+    def test_url(self):
+        """The URL is the one of the route serving the digest of the release."""
+        request = mock.MagicMock()
+        request.route_url.return_value = "https://example.com/security-digests/digest"
+        context = {"request": request}
+
+        url = util.security_digest_url(context, "F43")
+
+        assert url == "https://example.com/security-digests/digest"
+        request.route_url.assert_called_once_with(
+            "security_digest", filename="security-digest-f43.json.gz"
+        )
