@@ -21,7 +21,6 @@
 import asyncio
 import os
 import subprocess
-from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import ClassVar
 
@@ -107,7 +106,7 @@ class Job:
         self.started = False
         self.returncode = None
         self.skipped = False
-        self._popen_kwargs: Mapping[str, bool | int] = {"shell": False}
+        self._popen_kwargs: dict[str, bool | int] = {"shell": False}
         if options["buffer_output"]:
             # Let's buffer the output so the user doesn't see a jumbled mess.
             self._popen_kwargs["stdout"] = subprocess.PIPE
